@@ -91,3 +91,5 @@ Después de agregar o cambiar variables, vuelve a desplegar el sitio para que la
 Las claves antiguas guardadas en el navegador siguen siendo compatibles con la ruta directa, pero no son recomendables para una aplicación pública. Una vez que el proxy esté configurado y verificado, elimina las claves locales desde Ajustes y revoca las que hayan podido quedar expuestas en repositorios o respaldos compartidos.
 
 La generación de imágenes todavía utiliza el mecanismo cliente anterior; su migración a una función de servidor queda pendiente.
+
+La función de Rem incluye validación básica del origen y un límite temporal en memoria por instancia. Ese límite es de mejor esfuerzo y no sustituye un rate limit persistente de Edge/WAF; debe reforzarse antes de escalar el uso público.
