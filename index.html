@@ -947,6 +947,8 @@
        2. STATE & STORAGE ENGINE
        ========================================================================= */
     let db = loadDB();
+    sweepPulseEnabled = db.settings.sweepPulseEnabled !== false;
+    sweepPulseVolume = Math.max(0.005, Math.min(0.08, Number(db.settings.sweepPulseVolume ?? 0.035)));
     const EXTRA_ARCHETYPES = [
       {id:'jung-anima',name:'Ánima',symbol:'moon',description:'Imagen interior de lo femenino en la psicología junguiana clásica; una hipótesis simbólica para explorar vínculos, proyecciones y sensibilidad.',questions:['¿Qué cualidad de esta figura me atrae o desconcierta?','¿Qué proyección podría estar colocando en ella?','¿Cómo dialoga esta imagen con mi experiencia actual?']},
       {id:'jung-animus',name:'Ánimus',symbol:'sun',description:'Imagen interior de lo masculino en la formulación clásica de Jung; puede explorarse como voz, criterio, impulso o autoridad interior.',questions:['¿Qué tono tenía su voz o presencia?','¿Representaba apoyo, exigencia o conflicto?','¿Qué parte de mí podría estar expresándose en esa figura?']},
@@ -1032,8 +1034,8 @@
     let manualLibraryFilter = 'Todos';
     let archetypesTab = 'deck';
     let bowlTone = 'warm';
-    let sweepPulseEnabled = db?.settings?.sweepPulseEnabled !== false;
-    let sweepPulseVolume = Number(db?.settings?.sweepPulseVolume ?? 0.035);
+    let sweepPulseEnabled = true;
+    let sweepPulseVolume = 0.035;
     let lastSweepSide = null;
     let quoteIndexOffset = 0;
     let remTipIndex = { home: 0, practice: 0, manual: 0, archetypes: 0 };
