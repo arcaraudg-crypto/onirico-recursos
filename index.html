@@ -2039,6 +2039,20 @@
       return streak;
     }
 
+    function calculateRecapStreak() {
+      const log = db.recapLog || {};
+      let streak = 0;
+      const date = new Date();
+      for (let i = 0; i < 365; i++) {
+        const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        const sessions = Array.isArray(log[iso]) ? log[iso].length : 0;
+        if (sessions > 0) streak++;
+        else if (i > 0) break;
+        date.setDate(date.getDate() - 1);
+      }
+      return streak;
+    }
+
     function getDailyQuote() {
       if (!db.dailyQuotes.length) return { text: 'Agrega tus propias frases en Ajustes.', source: 'ONÍRICO' };
       const dayNum = Math.floor(Date.now() / 86400000);
@@ -2568,6 +2582,20 @@
       return `
         <div class="space-y-4">
           ${renderPracticeBanner()}
+
+          <section class="rounded-[24px] glass-magic p-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-[10px] uppercase tracking-wider text-teal-300 font-semibold">Registro de recapitulación</p>
+                <p class="text-xs text-ink-200 mt-1">Racha independiente de los hábitos de Intento</p>
+              </div>
+              <div class="text-right">
+                <p class="text-2xl font-semibold text-amberwarm-200 tabular-nums">${calculateRecapStreak()}</p>
+                <p class="text-[10px] text-ink-400">días seguidos</p>
+              </div>
+            </div>
+            <p class="text-[11px] text-ink-400 mt-2">${Object.values(db.recapLog || {}).reduce((sum, day) => sum + (Array.isArray(day) ? day.length : 0), 0)} sesiones completadas en total</p>
+          </section>
 
           <section class="rounded-[28px] glass-magic p-4">
             <div class="flex items-center justify-between mb-3">
@@ -3292,6 +3320,37 @@
     /* =========================================================================
        17. DREAM EDITOR MODAL
        ========================================================================= */
+    function openDreamImageViewer(dreamId) {
+      const dream = db.dreams.find(item => item.id === dreamId);
+      if (!dream || !dream.imageData) return;
+      const modalRoot = document.getElementById('modal-root');
+      modalRoot.classList.remove('hidden');
+      modalRoot.innerHTML = `
+        <div id="dream-image-viewer-backdrop" class="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label="Visor de imagen del sueño">
+          <div class="w-full max-w-5xl flex items-center justify-between gap-3 mb-3">
+            <div class="min-w-0">
+              <p class="text-xs text-amberwarm-300 font-medium">Umbral · Imagen del sueño</p>
+              <h2 class="text-sm text-ink-100 truncate">${escapeHtml(dream.title || 'Registro sin título')}</h2>
+            </div>
+            <button type="button" id="dream-image-viewer-close" class="w-10 h-10 flex-shrink-0 rounded-full bg-white/10 text-white text-xl" aria-label="Cerrar visor">×</button>
+          </div>
+          <img src="${escapeHtml(dream.imageData)}" alt="${escapeHtml(dream.title || 'Imagen del sueño')}" class="max-w-full max-h-[78vh] object-contain rounded-xl shadow-2xl" />
+          <p class="text-[11px] text-ink-400 mt-3">Toca fuera de la imagen o presiona Escape para cerrar. El registro permanece sin cambios.</p>
+        </div>`;
+      const close = () => closeModal();
+      modalRoot.querySelector('#dream-image-viewer-close').onclick = close;
+      modalRoot.querySelector('#dream-image-viewer-backdrop').onclick = event => {
+        if (event.target.id === 'dream-image-viewer-backdrop') close();
+      };
+      const onKey = event => {
+        if (event.key === 'Escape') {
+          close();
+          document.removeEventListener('keydown', onKey);
+        }
+      };
+      document.addEventListener('keydown', onKey);
+    }
+
     function openDreamModal(dreamId = null, prefillDate = null, autoStartVoice = false, prefillContent = '') {
       const existing = dreamId ? db.dreams.find(d => d.id === dreamId) : null;
       const draft = existing ? deepClone(existing) : {
@@ -4249,7 +4308,12 @@
           clearInterval(timerState.intervalId);
           timerState.intervalId = null; timerState.endTimestamp = null; timerState.running = false; timerState.remainingSec = 0;
           releaseWakeLock(); playSingingBowl(0.6);
-          showToast(db.settings.remEnabled ? 'Rem: Sesión completada. Regresa al presente con ligereza.' : 'Sesión finalizada.', db.settings.remEnabled ? 'rem' : 'success');
+          const recapDate = getTodayISO();
+          db.recapLog = db.recapLog || {};
+          db.recapLog[recapDate] = Array.isArray(db.recapLog[recapDate]) ? db.recapLog[recapDate] : [];
+          db.recapLog[recapDate].push({ id: `recap-${Date.now()}`, completedAt: new Date().toISOString(), durationSec: timerState.durationSec });
+          saveDB();
+          showToast(db.settings.remEnabled ? 'Rem: Sesión completada y registrada. Regresa al presente con ligereza.' : 'Sesión finalizada y registrada.', db.settings.remEnabled ? 'rem' : 'success');
           if (currentView === 'practice') renderCurrentView();
           return;
         }
