@@ -642,6 +642,8 @@
       settings: {
         remEnabled: true,
         onboardingDone: false,
+        sweepPulseEnabled: true,
+        sweepPulseVolume: 0.035,
         geminiApiKey: '',
         chatProvider: 'gemini',
         openRouterApiKey: '',
@@ -1030,7 +1032,8 @@
     let manualLibraryFilter = 'Todos';
     let archetypesTab = 'deck';
     let bowlTone = 'warm';
-    let sweepPulseEnabled = true;
+    let sweepPulseEnabled = db?.settings?.sweepPulseEnabled !== false;
+    let sweepPulseVolume = Number(db?.settings?.sweepPulseVolume ?? 0.035);
     let lastSweepSide = null;
     let quoteIndexOffset = 0;
     let remTipIndex = { home: 0, practice: 0, manual: 0, archetypes: 0 };
@@ -1737,24 +1740,13 @@
     function openOnboardingModal() {
       if (!db.settings.remEnabled) return;
       const steps = [
-        {
-          pose: 'rem-pose-home',
-          title: 'Soy Rem, tu guía en ONÍRICO',
-          body: 'Te acompañaré flotando por la pantalla con consejos de acecho, silencio interno y compuertas. Tócame en cualquier momento para abrir nuestro chat, o arrástrame al borde que prefieras.',
-          badge: 'Paso 1 de 3'
-        },
-        {
-          pose: 'rem-pose-umbral',
-          title: 'Umbral: calma absoluta al despertar',
-          body: 'Al abrir Umbral, la app pasa a carbón profundo y ámbar tenue sin brillo. Ahí duermo en silencio junto a mi lámpara para no despertarte mientras dictas tu sueño en un toque.',
-          badge: 'Paso 2 de 3'
-        },
-        {
-          pose: 'rem-pose-archetypes',
-          title: 'Práctica, Camino y Brújula',
-          body: 'Medita con el cuenco vivo en Práctica, recorre los hitos luminosos del Camino y voltea las cartas de la Brújula. Si prefieres un modo minimalista, puedes apagarme en Ajustes.',
-          badge: 'Paso 3 de 3'
-        }
+        { pose: 'rem-pose-home', title: 'Soy Rem, tu guía', body: 'Te acompaño en ONÍRICO. Puedes tocarme para conversar o arrastrarme a un lugar cómodo de la pantalla.', badge: 'Paso 1 de 7' },
+        { pose: 'rem-pose-umbral', title: 'Umbral: recuerda antes de moverte', body: 'Al despertar, permanece unos instantes en calma. Recupera imágenes, sensaciones y emociones antes de incorporarte. Dicta o escribe el sueño y guárdalo en tu diario.', badge: 'Paso 2 de 7' },
+        { pose: 'rem-pose-intent', title: 'Intento: cultiva la atención', body: 'Registra hábitos y prácticas cotidianas. La constancia importa más que completar todo; adapta los ejercicios a tu ritmo.', badge: 'Paso 3 de 7' },
+        { pose: 'rem-pose-practice', title: 'Práctica: recapitulación y silencio', body: 'Usa el temporizador, el cuenco y la respiración de barrido como apoyos. Puedes ajustar la señal sonora y detener la sesión cuando lo necesites.', badge: 'Paso 4 de 7' },
+        { pose: 'rem-pose-manual', title: 'Camino: aprende y contrasta', body: 'Explora capítulos, glosario, fuentes y ejercicios. Distingue las fuentes documentadas de las síntesis y propuestas prácticas.', badge: 'Paso 5 de 7' },
+        { pose: 'rem-pose-archetypes', title: 'Brújula: explora símbolos', body: 'Las cartas y arquetipos son invitaciones a reflexionar, no diagnósticos ni significados universales o predeterminados.', badge: 'Paso 6 de 7' },
+        { pose: 'rem-pose-chat', title: 'Tu espacio, tus datos', body: 'Tus registros se guardan en este navegador. Exporta respaldos periódicos. Puedes activar o desactivar mi presencia desde Ajustes y repetir este recorrido cuando quieras.', badge: 'Paso 7 de 7' }
       ];
       const s = steps[onboardingStep] || steps[0];
       const isLast = onboardingStep === steps.length - 1;
@@ -1792,6 +1784,7 @@
       `;
 
       modalRoot.querySelector('#ob-skip').onclick = () => {
+        onboardingStep = 0;
         db.settings.onboardingDone = true;
         saveDB();
         closeModal();
@@ -1799,6 +1792,7 @@
       };
       modalRoot.querySelector('#ob-next').onclick = () => {
         if (isLast) {
+          onboardingStep = 0;
           db.settings.onboardingDone = true;
           saveDB();
           closeModal();
@@ -2109,12 +2103,12 @@
         if (ctx.state === 'suspended') ctx.resume();
         const now = ctx.currentTime;
         const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'triangle'; osc.frequency.setValueAtTime(780, now);
-        osc.frequency.exponentialRampToValueAtTime(390, now + 0.045);
+        osc.type = 'sine'; osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.11);
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.13, now + 0.006);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
-        osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.09);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, sweepPulseVolume), now + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.21);
       } catch(e) {}
     }
 
@@ -2475,7 +2469,7 @@
                     <h3 class="text-sm font-semibold text-amberwarm-200/95 leading-snug mb-1.5">${escapeHtml(d.title)}</h3>
                     <p class="text-xs text-ink-300 leading-relaxed line-clamp-3">${escapeHtml(d.content)}</p>
                   </div>
-                  ${d.imageData ? `<img src="${escapeHtml(d.imageData)}" alt="" class="w-16 h-16 rounded-2xl object-cover border border-white/10 flex-shrink-0 opacity-85" />` : ''}
+                  ${d.imageData ? `<img src="${escapeHtml(d.imageData)}" data-view-dream-image="${escapeHtml(d.id)}" role="button" tabindex="0" aria-label="Ampliar imagen del sueño ${escapeHtml(d.title || '')}" alt="Imagen del sueño" class="w-16 h-16 rounded-2xl object-cover border border-white/10 flex-shrink-0 opacity-85 cursor-zoom-in" />` : ''}
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 mt-3">
                   ${(d.tags || []).map(t => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.03] border border-white/[0.07] text-ink-400">${escapeHtml(t)}</span>`).join('')}
@@ -2661,6 +2655,10 @@
                 <label class="mt-3 flex items-center justify-between gap-2 text-[11px] text-ink-300">
                   <span>Señal sonora al llegar a ambos extremos (ojos cerrados)</span>
                   <input id="sweep-pulse-toggle" type="checkbox" ${sweepPulseEnabled ? 'checked' : ''} class="accent-amber-400 w-4 h-4" />
+                </label>
+                <label class="mt-2 flex items-center justify-between gap-3 text-[11px] text-ink-300">
+                  <span>Volumen de señal suave</span>
+                  <input id="sweep-pulse-volume" type="range" min="0.005" max="0.08" step="0.005" value="${sweepPulseVolume}" class="w-28 accent-amber-400" aria-label="Volumen de señal sonora" />
                 </label>
               </div>
             </div>
@@ -4289,6 +4287,10 @@
 
       main.querySelectorAll('[data-toggle-check]').forEach(btn => { btn.onclick = () => toggleChecklistItem(btn.dataset.toggleCheck); });
       main.querySelectorAll('[data-open-dream]').forEach(el => { el.onclick = () => openDreamModal(el.dataset.openDream); });
+      main.querySelectorAll('[data-view-dream-image]').forEach(img => {
+        img.onclick = (event) => { event.stopPropagation(); openDreamImageViewer(img.dataset.viewDreamImage); };
+        img.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); openDreamImageViewer(img.dataset.viewDreamImage); } };
+      });
 
       // Home
       const homeUmbral = main.querySelector('#btn-home-go-umbral');
@@ -4380,7 +4382,9 @@
       const toneSelect = main.querySelector('#bowl-tone-select');
       if (toneSelect) toneSelect.onchange = () => { bowlTone = toneSelect.value; };
       const pulseToggle = main.querySelector('#sweep-pulse-toggle');
-      if (pulseToggle) pulseToggle.onchange = () => { sweepPulseEnabled = pulseToggle.checked; };
+      if (pulseToggle) pulseToggle.onchange = () => { sweepPulseEnabled = pulseToggle.checked; db.settings.sweepPulseEnabled = sweepPulseEnabled; saveDB(); };
+      const pulseVolume = main.querySelector('#sweep-pulse-volume');
+      if (pulseVolume) pulseVolume.oninput = () => { sweepPulseVolume = Number(pulseVolume.value); db.settings.sweepPulseVolume = sweepPulseVolume; saveDB(); };
       const testBowl = main.querySelector('#btn-test-bowl');
       if (testBowl) testBowl.onclick = () => playSingingBowl(0.5);
       const breathPaceBtn = main.querySelector('#btn-breath-pace');
