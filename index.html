@@ -2602,11 +2602,28 @@
       return RING_CIRCUMFERENCE * (1 - frac);
     }
 
+    function getPracticeVideoCategory(video) {
+      const allowed = ['Introducción y fundamentos', 'Audiolibro', 'Series guiadas', 'Sesiones individuales', 'Otras prácticas'];
+      if (allowed.includes(video.category)) return video.category;
+      const legacy = normalizeText(video.category || '');
+      if (legacy.includes('audiolibro') || legacy.includes('libro')) return 'Audiolibro';
+      if (legacy.includes('serie') || legacy.includes('guiada')) return 'Series guiadas';
+      if (legacy.includes('introduccion') || legacy.includes('fundamento')) return 'Introducción y fundamentos';
+      if (legacy.includes('individual') || legacy.includes('sesion')) return 'Sesiones individuales';
+      return 'Otras prácticas';
+    }
+
+    function getPracticeVideoThumbnail(video) {
+      const match = (video.url || '').match(/(?:youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/)|youtu\\.be\\/)([A-Za-z0-9_-]{11})/);
+      return match ? 'https://img.youtube.com/vi/' + match[1] + '/hqdefault.jpg' : '';
+    }
+
     function renderPracticeView() {
-      const categories = ['Todas', 'Mañana', 'Noche', 'Energía', 'Ensueño', 'Favoritos', 'Vistos'];
+      const categories = ['Todas', 'Introducción y fundamentos', 'Audiolibro', 'Series guiadas', 'Sesiones individuales', 'Otras prácticas'];
       const videos = db.magicPassesVideos.filter(v => {
-        const stateMatch = practiceVideoFilter === 'Todas' || (practiceVideoFilter === 'Favoritos' && v.favorite) || (practiceVideoFilter === 'Vistos' && v.watched) || (!['Favoritos','Vistos'].includes(practiceVideoFilter) && v.category === practiceVideoFilter);
-        return stateMatch && normalizeText([v.title,v.notes,v.category].join(' ')).includes(normalizeText(practiceVideoSearch));
+        const category = getPracticeVideoCategory(v);
+        const stateMatch = practiceVideoFilter === 'Todas' || (practiceVideoFilter === 'Favoritos' && v.favorite) || (practiceVideoFilter === 'Vistos' && v.watched) || category === practiceVideoFilter;
+        return stateMatch && normalizeText([v.title,v.notes,category].join(' ')).includes(normalizeText(practiceVideoSearch));
       });
 
       return `
@@ -2769,12 +2786,15 @@
               </button>
               </div>
             <input id="practice-video-search" type="search" value="${escapeHtml(practiceVideoSearch)}" placeholder="Buscar video o práctica…" class="w-full mb-3 px-3 py-2.5 rounded-xl bg-night-950/70 border border-white/10 text-xs text-ink-100" />
-            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-3">
-              ${categories.map(cat => `
-                <button type="button" data-video-cat="${cat}" class="px-3 py-1 rounded-full text-[11px] font-medium border whitespace-nowrap transition ${practiceVideoFilter === cat ? 'bg-teal-500/25 border-teal-300/55 text-teal-200' : 'bg-white/[0.05] border-white/10 text-ink-300'}">
-                  ${cat}
-                </button>
-              `).join('')}
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 mb-3">
+              <label class="sr-only" for="practice-video-category">Categoría de videoteca</label>
+              <select id="practice-video-category" class="w-full px-3 py-2.5 rounded-xl bg-night-950/80 border border-white/10 text-xs text-ink-100">
+                ${categories.map(cat => `<option value="${cat}" ${practiceVideoFilter === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+              </select>
+              <div class="flex gap-2">
+                <button type="button" data-video-cat="Favoritos" class="px-3 py-2 rounded-xl text-[11px] border ${practiceVideoFilter === 'Favoritos' ? 'bg-amberwarm-500/20 border-amberwarm-300/50 text-amberwarm-200' : 'bg-white/[0.04] border-white/10 text-ink-300'}">☆ Favoritos</button>
+                <button type="button" data-video-cat="Vistos" class="px-3 py-2 rounded-xl text-[11px] border ${practiceVideoFilter === 'Vistos' ? 'bg-teal-500/20 border-teal-300/40 text-teal-200' : 'bg-white/[0.04] border-white/10 text-ink-300'}">✓ Vistos</button>
+              </div>
             </div>
 
             <div class="space-y-3">
@@ -2782,7 +2802,7 @@
                 const embed = parseVideoEmbedUrl(v.url);
                 return `
                   <div class="rounded-2xl bg-night-950/60 border border-white/10 overflow-hidden">
-                    ${embed ? `<div class="aspect-video bg-black"><iframe src="${escapeHtml(embed)}" title="${escapeHtml(v.title)}" class="w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>` : v.url ? `
+                    ${embed ? `<div class="aspect-video bg-black"><iframe src="${escapeHtml(embed)}" title="${escapeHtml(v.title)}" class="w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>` : getPracticeVideoThumbnail(v) ? `<img src="${getPracticeVideoThumbnail(v)}" alt="Miniatura de ${escapeHtml(v.title)}" loading="lazy" class="w-full aspect-video object-cover bg-night-900" />` : v.url ? `
                       <div class="p-3 bg-white/[0.03] border-b border-white/[0.08] flex items-center justify-between">
                         <span class="text-[11px] text-ink-300 truncate max-w-[70%]">${escapeHtml(v.url)}</span>
                         <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" class="text-[11px] text-amberwarm-300 hover:underline">Abrir video ↗</a>
@@ -2796,7 +2816,7 @@
                     <div class="p-3.5">
                       <div class="flex items-center justify-between gap-2 mb-1">
                         <h4 class="text-xs font-semibold text-ink-100">${escapeHtml(v.title)}</h4>
-                        <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-white/[0.07] border border-white/12 text-amberwarm-200">${escapeHtml(v.category)}</span>
+                        <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-white/[0.07] border border-white/12 text-amberwarm-200">${escapeHtml(getPracticeVideoCategory(v))}</span>
                       </div>
                       <p class="text-[11px] text-ink-300 leading-relaxed">${escapeHtml(v.notes)}</p>
                       <div class="flex items-center gap-2 mt-3 pt-2 border-t border-white/[.07]">
@@ -4563,6 +4583,8 @@
       if (timerReset) timerReset.onclick = resetTimer;
 
       main.querySelectorAll('[data-video-cat]').forEach(btn => { btn.onclick = () => { practiceVideoFilter = btn.dataset.videoCat; renderCurrentView(); }; });
+      const videoCategory = main.querySelector('#practice-video-category');
+      if (videoCategory) videoCategory.onchange = () => { practiceVideoFilter = videoCategory.value; renderCurrentView(); };
       const videoSearch = main.querySelector('#practice-video-search'); if (videoSearch) videoSearch.oninput = () => { practiceVideoSearch = videoSearch.value; const pos = videoSearch.selectionStart; renderCurrentView(); const next = main.querySelector('#practice-video-search'); if (next) { next.focus(); next.setSelectionRange(pos,pos); } };
       main.querySelectorAll('[data-toggle-video-favorite]').forEach(btn => btn.onclick = () => { const v=db.magicPassesVideos.find(x=>x.id===btn.dataset.toggleVideoFavorite); if(v){v.favorite=!v.favorite;saveDB();renderCurrentView();} });
       main.querySelectorAll('[data-toggle-video-seen]').forEach(btn => btn.onclick = () => { const v=db.magicPassesVideos.find(x=>x.id===btn.dataset.toggleVideoSeen); if(v){v.watched=!v.watched;v.watchedAt=v.watched?getTodayISO():null;saveDB();renderCurrentView();} });
