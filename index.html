@@ -1509,13 +1509,36 @@
       const apiKey = provider === 'openrouter'
         ? (db.settings.openRouterApiKey || '').trim()
         : (db.settings.geminiApiKey || '').trim();
-      if (!apiKey) return generateOfflineRemReply(userMessage);
-
       const latestDream = [...db.dreams].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
       const dreamContext = latestDream
         ? `\nContexto opcional del último sueño del usuario (${latestDream.date}): "${latestDream.title}" (lucidez ${latestDream.lucidity}/5): ${latestDream.content.slice(0, 280)}`
         : '';
       const systemText = REM_SYSTEM_PROMPT + dreamContext;
+
+      // Preferir el proxy de Netlify: las claves permanecen en variables de entorno del servidor.
+      if (!apiKey) {
+        try {
+          const proxy = await fetch('/.netlify/functions/rem', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              provider,
+              model: db.settings.openRouterModel || 'openrouter/free',
+              systemText,
+              history: remChatMessages.slice(-6).map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text || '').slice(0, 5000) })),
+              userMessage: String(userMessage).slice(0, 5000)
+            })
+          });
+          const payload = await proxy.json().catch(() => ({}));
+          if (!proxy.ok) throw new Error(payload.error || `Servidor IA HTTP ${proxy.status}`);
+          if (!payload.reply) throw new Error('El servidor no devolvió una respuesta.');
+          return String(payload.reply).trim();
+        } catch (err) {
+          console.warn('ONÍRICO Rem proxy:', err);
+          return `${generateOfflineRemReply(userMessage)}\\n\\n(La IA segura no está disponible: ${err.message || 'configura GEMINI_API_KEY u OPENROUTER_API_KEY en Netlify'}.)`;
+        }
+      }
+
       try {
         if (provider === 'openrouter') {
           const messages = [
