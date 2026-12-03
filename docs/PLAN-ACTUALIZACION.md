@@ -135,3 +135,17 @@ GitHub Actions ejecutó correctamente `node --check` sobre las funciones JavaScr
 - Se conserva el volteo de cartas, sus ilustraciones vectoriales y las preguntas de Rem; no se altera su personaje ni su sprite original.
 - Los filtros consultan los vínculos existentes en el diario, sin crear asociaciones automáticas ni modificar los registros.
 
+## Entrega adicional · Rem y generación de imágenes
+
+- Rem puede narrar sus respuestas mediante la Web Speech API del navegador, con controles por mensaje y una prueba de voz desde Ajustes.
+- La narración respeta el idioma de voz configurado para el dictado; la voz disponible depende del sistema operativo y navegador.
+- Se añadió un control persistente para activar o desactivar la narración. El sprite, las poses, la animación y la identidad gráfica de Rem no se modificaron.
+- La generación de imágenes OpenAI ahora puede utilizar la función segura `/.netlify/functions/image`, que mantiene la clave en el servidor y limita el tamaño del prompt.
+- Para habilitar el proxy en Netlify se debe configurar la variable de entorno `OPENAI_API_KEY`. Pollinations permanece como alternativa; la clave local de imágenes se conserva como compatibilidad heredada, pero no es la opción recomendada.
+- La función nueva aplica validación de método y origen, límite temporal por IP en memoria y timeout. El rate limit en memoria es de mejor esfuerzo y no sustituye controles persistentes en Edge/WAF.
+
+## Validación de esta entrega
+
+- Se verificó sintaxis de los tres bloques JavaScript inline de `index.html`.
+- Se verificó sintaxis de `netlify/functions/rem.js` y `netlify/functions/image.js`.
+- Estas comprobaciones no sustituyen pruebas funcionales de navegador, reproducción de voz, conectividad con OpenAI ni despliegue Netlify.
