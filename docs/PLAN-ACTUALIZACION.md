@@ -149,3 +149,15 @@ GitHub Actions ejecutó correctamente `node --check` sobre las funciones JavaScr
 - Se verificó sintaxis de los tres bloques JavaScript inline de `index.html`.
 - Se verificó sintaxis de `netlify/functions/rem.js` y `netlify/functions/image.js`.
 - Estas comprobaciones no sustituyen pruebas funcionales de navegador, reproducción de voz, conectividad con OpenAI ni despliegue Netlify.
+
+## Entrega adicional · Seguimiento de videoteca
+
+- La videoteca existente en Práctica incorpora búsqueda por título, notas y categoría.
+- Se añadieron filtros de favoritos y vistos; ambos estados y la fecha de visualización se guardan en la base local.
+- Se conserva la clasificación y el contenido anterior para no alterar registros existentes.
+- Los enlaces de YouTube que el usuario compartió están en revisión editorial: la consulta disponible no permitió confirmar de forma fiable título, idioma, subtítulos y disponibilidad de todos ellos. No se han publicado como recursos verificados ni se han inventado metadatos. La playlist `PL_3hZdY6UWFukn42hvqQNLwOumCHE9MRc` sí devolvió el título «Pases Mágicos de Carlos Castaneda», pero no fue posible comprobar el idioma de todos sus videos.
+
+## Entrega adicional · PWA
+
+- La instalación del Service Worker ya no falla por completo cuando falta un recurso opcional del shell; cada archivo se intenta almacenar por separado y los fallos se registran sin cancelar el resto de la instalación.
+- La estrategia sigue siendo conservadora: no intercepta APIs ni recursos externos, y la experiencia offline todavía requiere una prueba integral de caché y navegación.
