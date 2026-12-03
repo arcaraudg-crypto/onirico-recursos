@@ -638,7 +638,7 @@
     ];
 
     const DEFAULT_DB = {
-      version: 4,
+      version: 5,
       settings: {
         remEnabled: true,
         onboardingDone: false,
@@ -713,6 +713,7 @@
         { id: 'c7', label: 'Definir una meta onírica concreta para esta noche', category: 'Inducción' }
       ],
       checklistLog: {},
+      recapLog: {},
       manualChapters: [
         {
           id: 'm1',
@@ -1085,6 +1086,8 @@
           learningQuizResults: parsed.learningQuizResults && typeof parsed.learningQuizResults === 'object' ? parsed.learningQuizResults : {},
           learningExerciseLog: parsed.learningExerciseLog && typeof parsed.learningExerciseLog === 'object' ? parsed.learningExerciseLog : {},
           checklistLog: parsed.checklistLog && typeof parsed.checklistLog === 'object' ? parsed.checklistLog : {},
+          recapLog: parsed.recapLog && typeof parsed.recapLog === 'object' ? parsed.recapLog : {},
+          version: 5,
           dreams: Array.isArray(parsed.dreams) ? parsed.dreams : [],
           archetypes: Array.isArray(parsed.archetypes) ? parsed.archetypes : deepClone(DEFAULT_DB.archetypes)
         };
@@ -4111,7 +4114,10 @@
         };
 
         body.querySelector('#btn-export-json').onclick = () => {
-          const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+          // Nunca incluir credenciales en un respaldo que pueda compartirse.
+          const safeBackup = deepClone(db);
+          safeBackup.settings = { ...(safeBackup.settings || {}), geminiApiKey: '', openRouterApiKey: '', imageApiKey: '' };
+          const blob = new Blob([JSON.stringify(safeBackup, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url; a.download = `onirico_respaldo_${getTodayISO()}.json`;
@@ -4127,9 +4133,29 @@
           reader.onload = (ev) => {
             try {
               const parsed = JSON.parse(ev.target.result);
-              if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.dreams)) throw new Error('Formato inválido');
-              db = { ...deepClone(DEFAULT_DB), ...parsed, settings: { ...DEFAULT_DB.settings, ...(parsed.settings || {}) } };
-              saveDB(); showToast('Respaldo importado en ONÍRICO.', 'success');
+              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.dreams)) throw new Error('Formato inválido');
+              if (parsed.dreams.some(d => !d || typeof d !== 'object' || typeof d.id !== 'string')) throw new Error('Registro de sueños inválido');
+              // Respaldo transaccional antes de importar: si no puede crearse, no se modifica la base.
+              const currentRaw = localStorage.getItem(STORAGE_KEY);
+              if (currentRaw) {
+                const importBackupKey = `${STORAGE_KEY}.preimport.${Date.now()}`;
+                localStorage.setItem(importBackupKey, currentRaw);
+              }
+              const currentSecrets = {
+                geminiApiKey: db.settings.geminiApiKey || '',
+                openRouterApiKey: db.settings.openRouterApiKey || '',
+                imageApiKey: db.settings.imageApiKey || ''
+              };
+              const importedSettings = { ...DEFAULT_DB.settings, ...(parsed.settings || {}), ...currentSecrets };
+              db = {
+                ...deepClone(DEFAULT_DB),
+                ...parsed,
+                version: 5,
+                recapLog: parsed.recapLog && typeof parsed.recapLog === 'object' ? parsed.recapLog : {},
+                settings: importedSettings
+              };
+              storageRecoveryRequired = false;
+              saveDB(); showToast('Respaldo importado. Las claves locales actuales se conservaron y no se importaron claves del archivo.', 'success');
               openSettingsModal('api'); renderCurrentView();
             } catch (err) { showToast('Archivo JSON inválido o incompatible.', 'error'); }
           };
