@@ -1083,13 +1083,166 @@
     let storageRecoveryRequired = false;
     let storageBackupCreatedToday = false;
 
+    // Recursos de videoteca aportados por el usuario; se agregan a bases existentes sin duplicar enlaces.
+    const CURATED_PRACTICE_VIDEOS = [
+  {
+    "id": "onirico-audio-01",
+    "title": "Pases Mágicos · Audiolibro (parte 01)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=iFZvtcj_TMo",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-02",
+    "title": "Pases Mágicos · Audiolibro (parte 02)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=M8CVRmCCBjs",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-03",
+    "title": "Pases Mágicos · Audiolibro (parte 03)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=4Yx7UCLFtqc",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-04",
+    "title": "Pases Mágicos · Audiolibro (parte 04)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=KA51GY7h__g",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-05",
+    "title": "Pases Mágicos · Audiolibro (parte 05)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=FXJgYvXq7UI",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-06",
+    "title": "Pases Mágicos · Audiolibro (parte 06)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=LhLSUNfSniU",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-07",
+    "title": "Pases Mágicos · Audiolibro (parte 07)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=G6FOCFvTmv0",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-08",
+    "title": "Pases Mágicos · Audiolibro (parte 08)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=OJn8GWWlKK0",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-09",
+    "title": "Pases Mágicos · Audiolibro (parte 09)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=rIS-421W03U",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-10",
+    "title": "Pases Mágicos · Audiolibro (parte 10)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=yYseD6a2HSM",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-11",
+    "title": "Pases Mágicos · Audiolibro (parte 11)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=a80GMNtk4yw",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-12",
+    "title": "Pases Mágicos · Audiolibro (parte 12)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=TflIGNNrcBg",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-13",
+    "title": "Pases Mágicos · Audiolibro (parte 13)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=J2ZRjXgwk0A",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-14",
+    "title": "Pases Mágicos · Audiolibro (parte 14)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=KsUi7p5XQ3Y",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-01",
+    "title": "Pases Mágicos · Serie corta (video 01)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=_qbaKxj-vYg",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-02",
+    "title": "Pases Mágicos · Serie corta (video 02)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=t0zj2O-nDm4",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-03",
+    "title": "Pases Mágicos · Serie corta (video 03)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=Hb57yuJZQyw",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-04",
+    "title": "Pases Mágicos · Serie corta (video 04)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=LUdajlWkEic",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-05",
+    "title": "Pases Mágicos · Serie corta (video 05)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=-QNydrLx4io",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-06",
+    "title": "Pases Mágicos · Serie corta (video 06)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=RuqFb7kmvFs",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  }
+];
+
+    function mergeCuratedPracticeVideos(database) {
+      const current = Array.isArray(database.magicPassesVideos) ? database.magicPassesVideos : [];
+      const canonical = url => (url || '').replace(/^https?:\/\//,'').replace(/^youtu\.be\//,'youtube.com/watch?v=').split('?')[0];
+      const known = new Set(current.map(v => canonical(v.url)));
+      const additions = CURATED_PRACTICE_VIDEOS.filter(v => !current.some(x => x.id === v.id) && !known.has(canonical(v.url)));
+      database.magicPassesVideos = [...current, ...additions];
+      return database;
+    }
+
     function loadDB() {
       try {
         let raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-        if (!raw) return deepClone(DEFAULT_DB);
+        if (!raw) return mergeCuratedPracticeVideos(deepClone(DEFAULT_DB));
         const parsed = JSON.parse(raw);
-        return {
+        const database = {
           ...deepClone(DEFAULT_DB),
           ...parsed,
           settings: { ...DEFAULT_DB.settings, ...(parsed.settings || {}) },
@@ -1103,6 +1256,7 @@
           dreams: Array.isArray(parsed.dreams) ? parsed.dreams : [],
           archetypes: Array.isArray(parsed.archetypes) ? parsed.archetypes : deepClone(DEFAULT_DB.archetypes)
         };
+        return mergeCuratedPracticeVideos(database);
       } catch (e) {
         storageRecoveryRequired = true;
         try {
@@ -3896,10 +4050,11 @@
             <input id="cms-v-title" type="text" placeholder="Título del pase o serie" required class="w-full px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100" />
             <div class="grid grid-cols-2 gap-2">
               <select id="cms-v-cat" class="px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100">
-                <option value="Mañana">Mañana</option>
-                <option value="Noche">Noche</option>
-                <option value="Energía">Energía</option>
-                <option value="Ensueño">Ensueño</option>
+                <option value="Introducción y fundamentos">Introducción y fundamentos</option>
+                <option value="Audiolibro">Audiolibro</option>
+                <option value="Series guiadas">Series guiadas</option>
+                <option value="Sesiones individuales">Sesiones individuales</option>
+                <option value="Otras prácticas">Otras prácticas</option>
               </select>
               <input id="cms-v-url" type="url" placeholder="URL YouTube o Vimeo" class="px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100" />
             </div>
@@ -4184,7 +4339,7 @@
             if (!v) return;
             body.querySelector('#cms-v-id').value = v.id;
             body.querySelector('#cms-v-title').value = v.title || '';
-            body.querySelector('#cms-v-cat').value = v.category || 'Mañana';
+            body.querySelector('#cms-v-cat').value = getPracticeVideoCategory(v);
             body.querySelector('#cms-v-url').value = v.url || '';
             body.querySelector('#cms-v-notes').value = v.notes || '';
             body.scrollTo({ top: 0, behavior: 'smooth' });
