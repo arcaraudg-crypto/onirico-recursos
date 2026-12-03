@@ -1,0 +1,19 @@
+{
+  "name": "ONÍRICO",
+  "short_name": "ONÍRICO",
+  "description": "Diario de sueños, intento, práctica y brújula simbólica.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07080f",
+  "theme_color": "#07080f",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "/icono-rem.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
