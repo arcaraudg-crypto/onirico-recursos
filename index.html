@@ -1110,8 +1110,9 @@
       try {
         const today = getTodayISO();
         const backupKey = `${STORAGE_KEY}.backup.${today}`;
-        const previous = localStorage.getItem(STORAGE_KEY);
+        const previous = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
         if (previous && !localStorage.getItem(backupKey)) {
+          // También protege la base heredada al completar la migración de clave.
           // Si no cabe el respaldo, no se sobrescribe la última versión recuperable.
           localStorage.setItem(backupKey, previous);
         }
