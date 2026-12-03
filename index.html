@@ -3843,7 +3843,7 @@
               <option value="gemini" ${((db.settings.chatProvider || 'gemini') === 'gemini') ? 'selected' : ''}>Google Gemini (nivel gratuito)</option>
               <option value="openrouter" ${db.settings.chatProvider === 'openrouter' ? 'selected' : ''}>OpenRouter (modelos gratuitos)</option>
             </select>
-            <p class="text-[10px] text-ink-400 mt-1">Elige un proveedor. Las claves se guardan localmente en este navegador; no las compartas ni publiques el HTML con las claves incluidas.</p>
+            <p class="text-[10px] text-amberwarm-200 mt-1">Recomendado: configura GEMINI_API_KEY u OPENROUTER_API_KEY como variables de entorno en Netlify. Rem usará el proxy seguro del servidor y no necesitarás guardar claves aquí. Las claves introducidas en estos campos siguen almacenándose localmente y solo se conservan por compatibilidad; no son el método recomendado.</p>
           </div>
           <div>
             <label class="block text-[11px] text-teal-200 font-medium mb-1">API Key de Google Gemini</label>
