@@ -3345,16 +3345,16 @@
           <img src="${escapeHtml(dream.imageData)}" alt="${escapeHtml(dream.title || 'Imagen del sueño')}" class="max-w-full max-h-[78vh] object-contain rounded-xl shadow-2xl" />
           <p class="text-[11px] text-ink-400 mt-3">Toca fuera de la imagen o presiona Escape para cerrar. El registro permanece sin cambios.</p>
         </div>`;
-      const close = () => closeModal();
+      const onKey = event => {
+        if (event.key === 'Escape') close();
+      };
+      const close = () => {
+        document.removeEventListener('keydown', onKey);
+        closeModal();
+      };
       modalRoot.querySelector('#dream-image-viewer-close').onclick = close;
       modalRoot.querySelector('#dream-image-viewer-backdrop').onclick = event => {
         if (event.target.id === 'dream-image-viewer-backdrop') close();
-      };
-      const onKey = event => {
-        if (event.key === 'Escape') {
-          close();
-          document.removeEventListener('keydown', onKey);
-        }
       };
       document.addEventListener('keydown', onKey);
     }
