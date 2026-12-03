@@ -1032,6 +1032,7 @@
     let journalSearch = '';
     let calendarCursor = new Date();
     let practiceVideoFilter = 'Todas';
+    let practiceVideoSearch = '';
     let manualTab = 'home';
     let manualSearch = '';
     let manualLibraryFilter = 'Todos';
@@ -2602,8 +2603,11 @@
     }
 
     function renderPracticeView() {
-      const categories = ['Todas', 'Mañana', 'Noche', 'Energía', 'Ensueño'];
-      const videos = db.magicPassesVideos.filter(v => practiceVideoFilter === 'Todas' || v.category === practiceVideoFilter);
+      const categories = ['Todas', 'Mañana', 'Noche', 'Energía', 'Ensueño', 'Favoritos', 'Vistos'];
+      const videos = db.magicPassesVideos.filter(v => {
+        const stateMatch = practiceVideoFilter === 'Todas' || (practiceVideoFilter === 'Favoritos' && v.favorite) || (practiceVideoFilter === 'Vistos' && v.watched) || (!['Favoritos','Vistos'].includes(practiceVideoFilter) && v.category === practiceVideoFilter);
+        return stateMatch && normalizeText([v.title,v.notes,v.category].join(' ')).includes(normalizeText(practiceVideoSearch));
+      });
 
       return `
         <div class="space-y-4">
@@ -2764,6 +2768,7 @@
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i> Añadir
               </button>
               </div>
+            <input id="practice-video-search" type="search" value="${escapeHtml(practiceVideoSearch)}" placeholder="Buscar video o práctica…" class="w-full mb-3 px-3 py-2.5 rounded-xl bg-night-950/70 border border-white/10 text-xs text-ink-100" />
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-3">
               ${categories.map(cat => `
                 <button type="button" data-video-cat="${cat}" class="px-3 py-1 rounded-full text-[11px] font-medium border whitespace-nowrap transition ${practiceVideoFilter === cat ? 'bg-teal-500/25 border-teal-300/55 text-teal-200' : 'bg-white/[0.05] border-white/10 text-ink-300'}">
@@ -2794,6 +2799,10 @@
                         <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-white/[0.07] border border-white/12 text-amberwarm-200">${escapeHtml(v.category)}</span>
                       </div>
                       <p class="text-[11px] text-ink-300 leading-relaxed">${escapeHtml(v.notes)}</p>
+                      <div class="flex items-center gap-2 mt-3 pt-2 border-t border-white/[.07]">
+                        <button type="button" data-toggle-video-favorite="${escapeHtml(v.id)}" aria-pressed="${v.favorite ? 'true' : 'false'}" class="px-2.5 py-1 rounded-full text-[10px] border ${v.favorite ? 'bg-amberwarm-500/15 border-amberwarm-400/35 text-amberwarm-200' : 'bg-white/[.04] border-white/10 text-ink-400'}">${v.favorite ? '★ Favorito' : '☆ Favorito'}</button>
+                        <button type="button" data-toggle-video-seen="${escapeHtml(v.id)}" aria-pressed="${v.watched ? 'true' : 'false'}" class="px-2.5 py-1 rounded-full text-[10px] border ${v.watched ? 'bg-teal-500/15 border-teal-400/35 text-teal-200' : 'bg-white/[.04] border-white/10 text-ink-400'}">${v.watched ? '✓ Visto' : 'Marcar visto'}</button>
+                      </div>
                     </div>
                   </div>
                 `;
@@ -4554,6 +4563,9 @@
       if (timerReset) timerReset.onclick = resetTimer;
 
       main.querySelectorAll('[data-video-cat]').forEach(btn => { btn.onclick = () => { practiceVideoFilter = btn.dataset.videoCat; renderCurrentView(); }; });
+      const videoSearch = main.querySelector('#practice-video-search'); if (videoSearch) videoSearch.oninput = () => { practiceVideoSearch = videoSearch.value; const pos = videoSearch.selectionStart; renderCurrentView(); const next = main.querySelector('#practice-video-search'); if (next) { next.focus(); next.setSelectionRange(pos,pos); } };
+      main.querySelectorAll('[data-toggle-video-favorite]').forEach(btn => btn.onclick = () => { const v=db.magicPassesVideos.find(x=>x.id===btn.dataset.toggleVideoFavorite); if(v){v.favorite=!v.favorite;saveDB();renderCurrentView();} });
+      main.querySelectorAll('[data-toggle-video-seen]').forEach(btn => btn.onclick = () => { const v=db.magicPassesVideos.find(x=>x.id===btn.dataset.toggleVideoSeen); if(v){v.watched=!v.watched;v.watchedAt=v.watched?getTodayISO():null;saveDB();renderCurrentView();} });
       const addVidBtn = main.querySelector('#btn-add-video-shortcut');
       if (addVidBtn) addVidBtn.onclick = () => openSettingsModal('videos');
       main.querySelectorAll('[data-edit-video-cms]').forEach(btn => {
