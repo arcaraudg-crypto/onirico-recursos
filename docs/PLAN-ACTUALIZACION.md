@@ -1,0 +1,80 @@
+# ONÍRICO · Plan de actualización y criterios de seguridad
+
+## Estado inicial
+
+- Rama de trabajo: `develop/actualizacion-integral-onirico`.
+- Rama de producción/respaldo: `main` (no modificar durante el trabajo).
+- Punto de partida: commit `da1411de7f896ff83dc77e3b88f3dd4755597ca7`.
+- Aplicación original: HTML monolítico con JavaScript y CSS integrados.
+- Almacenamiento original: LocalStorage (`onirico_ensueno_db_v1`) con clave heredada `vigilia_ensueno_db_v1`.
+- Versión de esquema observada: 4.
+
+## Reglas no negociables
+
+1. No reemplazar la aplicación ni alterar las seis secciones principales.
+2. No borrar ni reinicializar datos para resolver errores de migración.
+3. Toda migración debe conservar campos desconocidos y validar las estructuras críticas.
+4. Los respaldos deben excluir credenciales por defecto.
+5. No presentar respuestas locales como si fueran resultados de un proveedor de IA.
+6. No declarar probada una función sin prueba ejecutada en navegador/dispositivo real.
+7. Mantener cambios en esta rama hasta revisión y aprobación explícita.
+
+## Fases
+
+### Fase 0 · Resguardo
+- Rama de desarrollo separada.
+- Inventario y copia de referencia del estado original.
+- Protección contra sobrescritura silenciosa si el JSON local está dañado.
+- Respaldo previo a importaciones y migraciones.
+
+### Fase 1 · Persistencia
+- Esquema versionado.
+- Migraciones no destructivas.
+- Registro de recapitulación independiente.
+- Exportación sin secretos.
+- Importación validada y confirmada.
+- Recuperación manual ante datos corruptos.
+
+### Fase 2 · Seguridad e IA
+- Funciones de servidor Netlify.
+- API Keys exclusivamente en variables de entorno.
+- Adaptadores independientes para texto e imágenes.
+- Pruebas reales con errores explícitos.
+- No migrar ni borrar claves locales hasta que el usuario configure el servidor.
+
+### Fase 3 · Experiencia y funciones
+- Rem persistente y recorrido completo.
+- Visor de imágenes independiente del editor.
+- Audio sinusoidal suave y controlable.
+- Rachas separadas de Intento y recapitulación.
+- Gestos horizontales con exclusión de controles.
+
+### Fase 4 · Contenidos
+- Videoteca validada por ID de YouTube.
+- Biblioteca Camino y Brújula.
+- Fuentes y atribuciones comprobables.
+
+### Fase 5 · PWA y accesibilidad
+- Manifest físico y Service Worker conservador.
+- Caché de recursos propios, no de datos privados ni respuestas API.
+- Pruebas de instalación y actualización.
+- Zoom y áreas seguras accesibles.
+
+### Fase 6 · Validación
+- Pruebas de sintaxis y rutas.
+- Pruebas de importación/exportación y migración.
+- Pruebas en navegadores y dispositivos reales cuando estén disponibles.
+- Reporte de límites y resultados.
+
+## Riesgos conocidos del código original
+
+- La base local puede contener imágenes Base64 de gran tamaño.
+- Las API Keys de versiones anteriores se almacenan en LocalStorage y pueden aparecer en exportaciones.
+- El JSON dañado provoca el arranque con datos predeterminados; una escritura posterior podría sobrescribir el contenido anterior.
+- La importación original reemplaza el estado actual sin respaldo ni confirmación.
+- El manifest se generaba como Blob y no había Service Worker.
+- El viewport deshabilitaba el zoom del usuario.
+
+## Limitaciones de validación
+
+La modificación del repositorio no equivale a probar Safari/iOS, Chrome/Android, micrófono, audio ni las cuotas de servicios externos. Esas pruebas se reportarán como pendientes hasta ejecutarlas en un entorno real.
