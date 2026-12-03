@@ -1,0 +1,37 @@
+name: ONÍRICO · Validación básica
+
+on:
+  push:
+    branches:
+      - main
+      - develop/**
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validar sintaxis de funciones Netlify
+        run: |
+          find netlify/functions -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
+      - name: Validar JavaScript embebido en index.html
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+            .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs));
+          if (!scripts.length) throw new Error('No se encontraron scripts inline para validar.');
+          scripts.forEach(([, , code], index) => {
+            if (!code.trim()) return;
+            new vm.Script(code, { filename: `index.inline-${index + 1}.js` });
+          });
+          console.log(`Sintaxis correcta en ${scripts.length} bloques inline.`);
+          NODE

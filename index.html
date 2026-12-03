@@ -2,7 +2,7 @@
 <html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07080f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -14,29 +14,10 @@
   <!-- Identidad oficial ONÍRICO: imagotipo jaguar/luna dorada -->
   <link rel="icon" type="image/png" href="/icono-rem.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icono-rem.png" />
-  <link id="onirico-manifest" rel="manifest" />
+  <link rel="manifest" href="/manifest.webmanifest" />
 
   <script>
-    (() => {
-      const manifest = {
-        name: "ONÍRICO",
-        short_name: "ONÍRICO",
-        description: "Diario de sueños, intento, práctica y brújula simbólica.",
-        start_url: "/",
-        display: "standalone",
-        background_color: "#07080f",
-        theme_color: "#07080f",
-        icons: [
-          { src: "/icono-rem.png", sizes: "180x180", type: "image/png" },
-          { src: "/icono-rem.png", sizes: "512x512", type: "image/png" }
-        ]
-      };
-      try {
-        const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-        const link = document.getElementById("onirico-manifest");
-        if (link) link.href = URL.createObjectURL(blob);
-      } catch (error) { console.warn("No fue posible crear el manifest de ONÍRICO.", error); }
-    })();
+    // El manifest físico se sirve desde /manifest.webmanifest para mejorar compatibilidad PWA.
   </script>
 
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -657,10 +638,13 @@
     ];
 
     const DEFAULT_DB = {
-      version: 4,
+      version: 5,
       settings: {
         remEnabled: true,
         onboardingDone: false,
+        sweepPulseEnabled: true,
+        sweepPulseVolume: 0.035,
+        remBubbleDismissed: {},
         geminiApiKey: '',
         chatProvider: 'gemini',
         openRouterApiKey: '',
@@ -669,7 +653,8 @@
         imageProvider: 'pollinations',
         imageApiEndpoint: 'https://api.openai.com/v1/images/generations',
         logoData: '',
-        speechLang: 'es-MX'
+        speechLang: 'es-MX',
+        remVoiceEnabled: true
       },
       exploredChapters: ['m1'],
       learningNotes: {},
@@ -732,6 +717,7 @@
         { id: 'c7', label: 'Definir una meta onírica concreta para esta noche', category: 'Inducción' }
       ],
       checklistLog: {},
+      recapLog: {},
       manualChapters: [
         {
           id: 'm1',
@@ -963,6 +949,9 @@
        2. STATE & STORAGE ENGINE
        ========================================================================= */
     let db = loadDB();
+    sweepPulseEnabled = db.settings.sweepPulseEnabled !== false;
+    sweepPulseVolume = Math.max(0.005, Math.min(0.08, Number(db.settings.sweepPulseVolume ?? 0.035)));
+    remBubbleDismissed = { ...(db.settings.remBubbleDismissed || {}) };
     const EXTRA_ARCHETYPES = [
       {id:'jung-anima',name:'Ánima',symbol:'moon',description:'Imagen interior de lo femenino en la psicología junguiana clásica; una hipótesis simbólica para explorar vínculos, proyecciones y sensibilidad.',questions:['¿Qué cualidad de esta figura me atrae o desconcierta?','¿Qué proyección podría estar colocando en ella?','¿Cómo dialoga esta imagen con mi experiencia actual?']},
       {id:'jung-animus',name:'Ánimus',symbol:'sun',description:'Imagen interior de lo masculino en la formulación clásica de Jung; puede explorarse como voz, criterio, impulso o autoridad interior.',questions:['¿Qué tono tenía su voz o presencia?','¿Representaba apoyo, exigencia o conflicto?','¿Qué parte de mí podría estar expresándose en esa figura?']},
@@ -1043,12 +1032,17 @@
     let journalSearch = '';
     let calendarCursor = new Date();
     let practiceVideoFilter = 'Todas';
+    let practiceVideoSearch = '';
     let manualTab = 'home';
     let manualSearch = '';
     let manualLibraryFilter = 'Todos';
+    let manualModuleFilter = 'Todos';
     let archetypesTab = 'deck';
+    let archetypeSearch = '';
+    let archetypeLinkFilter = 'Todas';
     let bowlTone = 'warm';
     let sweepPulseEnabled = true;
+    let sweepPulseVolume = 0.035;
     let lastSweepSide = null;
     let quoteIndexOffset = 0;
     let remTipIndex = { home: 0, practice: 0, manual: 0, archetypes: 0 };
@@ -1085,13 +1079,170 @@
 
     function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
 
+    // Si la base local está dañada, se bloquean escrituras automáticas para no sobrescribirla.
+    let storageRecoveryRequired = false;
+    let storageBackupCreatedToday = false;
+
+    // Recursos de videoteca aportados por el usuario; se agregan a bases existentes sin duplicar enlaces.
+    const CURATED_PRACTICE_VIDEOS = [
+  {
+    "id": "onirico-audio-01",
+    "title": "Pases Mágicos · Audiolibro (parte 01)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=iFZvtcj_TMo",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-02",
+    "title": "Pases Mágicos · Audiolibro (parte 02)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=M8CVRmCCBjs",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-03",
+    "title": "Pases Mágicos · Audiolibro (parte 03)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=4Yx7UCLFtqc",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-04",
+    "title": "Pases Mágicos · Audiolibro (parte 04)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=KA51GY7h__g",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-05",
+    "title": "Pases Mágicos · Audiolibro (parte 05)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=FXJgYvXq7UI",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-06",
+    "title": "Pases Mágicos · Audiolibro (parte 06)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=LhLSUNfSniU",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-07",
+    "title": "Pases Mágicos · Audiolibro (parte 07)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=G6FOCFvTmv0",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-08",
+    "title": "Pases Mágicos · Audiolibro (parte 08)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=OJn8GWWlKK0",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-09",
+    "title": "Pases Mágicos · Audiolibro (parte 09)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=rIS-421W03U",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-10",
+    "title": "Pases Mágicos · Audiolibro (parte 10)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=yYseD6a2HSM",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-11",
+    "title": "Pases Mágicos · Audiolibro (parte 11)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=a80GMNtk4yw",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-12",
+    "title": "Pases Mágicos · Audiolibro (parte 12)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=TflIGNNrcBg",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-13",
+    "title": "Pases Mágicos · Audiolibro (parte 13)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=J2ZRjXgwk0A",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-audio-14",
+    "title": "Pases Mágicos · Audiolibro (parte 14)",
+    "category": "Audiolibro",
+    "url": "https://www.youtube.com/watch?v=KsUi7p5XQ3Y",
+    "notes": "Recurso compartido para «Audiolibro Pases Mágicos de Carlos Castaneda». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-01",
+    "title": "Pases Mágicos · Serie corta (video 01)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=_qbaKxj-vYg",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-02",
+    "title": "Pases Mágicos · Serie corta (video 02)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=t0zj2O-nDm4",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-03",
+    "title": "Pases Mágicos · Serie corta (video 03)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=Hb57yuJZQyw",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-04",
+    "title": "Pases Mágicos · Serie corta (video 04)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=LUdajlWkEic",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-05",
+    "title": "Pases Mágicos · Serie corta (video 05)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=-QNydrLx4io",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  },
+  {
+    "id": "onirico-series-06",
+    "title": "Pases Mágicos · Serie corta (video 06)",
+    "category": "Series guiadas",
+    "url": "https://www.youtube.com/watch?v=RuqFb7kmvFs",
+    "notes": "Recurso compartido para «Series cortas de Pases Mágicos en español». Título específico, duración y disponibilidad pendientes de verificación editorial."
+  }
+];
+
+    function mergeCuratedPracticeVideos(database) {
+      const current = Array.isArray(database.magicPassesVideos) ? database.magicPassesVideos : [];
+      const canonical = url => (url || '').replace(/^https?:\/\//,'').replace(/^youtu\.be\//,'youtube.com/watch?v=').split('?')[0];
+      const known = new Set(current.map(v => canonical(v.url)));
+      const additions = CURATED_PRACTICE_VIDEOS.filter(v => !current.some(x => x.id === v.id) && !known.has(canonical(v.url)));
+      database.magicPassesVideos = [...current, ...additions];
+      return database;
+    }
+
     function loadDB() {
       try {
         let raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-        if (!raw) return deepClone(DEFAULT_DB);
+        if (!raw) return mergeCuratedPracticeVideos(deepClone(DEFAULT_DB));
         const parsed = JSON.parse(raw);
-        return {
+        const database = {
           ...deepClone(DEFAULT_DB),
           ...parsed,
           settings: { ...DEFAULT_DB.settings, ...(parsed.settings || {}) },
@@ -1100,17 +1251,37 @@
           learningQuizResults: parsed.learningQuizResults && typeof parsed.learningQuizResults === 'object' ? parsed.learningQuizResults : {},
           learningExerciseLog: parsed.learningExerciseLog && typeof parsed.learningExerciseLog === 'object' ? parsed.learningExerciseLog : {},
           checklistLog: parsed.checklistLog && typeof parsed.checklistLog === 'object' ? parsed.checklistLog : {},
+          recapLog: parsed.recapLog && typeof parsed.recapLog === 'object' ? parsed.recapLog : {},
+          version: 5,
           dreams: Array.isArray(parsed.dreams) ? parsed.dreams : [],
           archetypes: Array.isArray(parsed.archetypes) ? parsed.archetypes : deepClone(DEFAULT_DB.archetypes)
         };
+        return mergeCuratedPracticeVideos(database);
       } catch (e) {
-        try { const damaged = localStorage.getItem(STORAGE_KEY); if (damaged) localStorage.setItem(`${STORAGE_KEY}.recovery`, damaged); } catch (_) {}
+        storageRecoveryRequired = true;
+        try {
+          const damaged = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (damaged) localStorage.setItem(`${STORAGE_KEY}.recovery`, damaged);
+        } catch (_) {}
+        console.error('ONÍRICO: la base local no pudo leerse. Se bloquean escrituras para proteger los datos.', e);
         return deepClone(DEFAULT_DB);
       }
     }
 
     function saveDB() {
+      if (storageRecoveryRequired) {
+        showToast('Guardado bloqueado: se detectó una base local dañada. Exporta o recupera el archivo .recovery antes de continuar.', 'error');
+        return;
+      }
       try {
+        const today = getTodayISO();
+        const backupKey = `${STORAGE_KEY}.backup.${today}`;
+        const previous = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (previous && !localStorage.getItem(backupKey)) {
+          // También protege la base heredada al completar la migración de clave.
+          // Si no cabe el respaldo, no se sobrescribe la última versión recuperable.
+          localStorage.setItem(backupKey, previous);
+        }
         const serialized = JSON.stringify(db);
         localStorage.setItem(STORAGE_KEY, serialized);
       } catch (e) {
@@ -1276,7 +1447,11 @@
         bubble.classList.add('tail-right');
       }
 
-      if (forceShowBubble) remBubbleDismissed[currentView] = false;
+      if (forceShowBubble) {
+        remBubbleDismissed[currentView] = false;
+        db.settings.remBubbleDismissed = { ...remBubbleDismissed };
+        saveDB();
+      }
       const showBubble = !remBubbleDismissed[currentView] && db.settings.onboardingDone;
       bubble.classList.toggle('hidden', !showBubble);
 
@@ -1425,6 +1600,8 @@
       document.getElementById('btn-rem-bubble-close').onclick = (e) => {
         e.stopPropagation();
         remBubbleDismissed[currentView] = true;
+        db.settings.remBubbleDismissed = { ...remBubbleDismissed };
+        saveDB();
         updateFloatingRem();
       };
       document.getElementById('btn-rem-bubble-next').onclick = (e) => {
@@ -1504,13 +1681,36 @@
       const apiKey = provider === 'openrouter'
         ? (db.settings.openRouterApiKey || '').trim()
         : (db.settings.geminiApiKey || '').trim();
-      if (!apiKey) return generateOfflineRemReply(userMessage);
-
       const latestDream = [...db.dreams].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
       const dreamContext = latestDream
         ? `\nContexto opcional del último sueño del usuario (${latestDream.date}): "${latestDream.title}" (lucidez ${latestDream.lucidity}/5): ${latestDream.content.slice(0, 280)}`
         : '';
       const systemText = REM_SYSTEM_PROMPT + dreamContext;
+
+      // Preferir el proxy de Netlify: las claves permanecen en variables de entorno del servidor.
+      if (!apiKey) {
+        try {
+          const proxy = await fetch('/.netlify/functions/rem', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              provider,
+              model: db.settings.openRouterModel || 'openrouter/free',
+              systemText,
+              history: remChatMessages.slice(-6).map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text || '').slice(0, 5000) })),
+              userMessage: String(userMessage).slice(0, 5000)
+            })
+          });
+          const payload = await proxy.json().catch(() => ({}));
+          if (!proxy.ok) throw new Error(payload.error || `Servidor IA HTTP ${proxy.status}`);
+          if (!payload.reply) throw new Error('El servidor no devolvió una respuesta.');
+          return String(payload.reply).trim();
+        } catch (err) {
+          console.warn('ONÍRICO Rem proxy:', err);
+          return `${generateOfflineRemReply(userMessage)}\\n\\n(La IA segura no está disponible: ${err.message || 'configura GEMINI_API_KEY u OPENROUTER_API_KEY en Netlify'}.)`;
+        }
+      }
+
       try {
         if (provider === 'openrouter') {
           const messages = [
@@ -1574,9 +1774,9 @@
                 </div>
                 <div>
                   <h2 class="text-sm font-semibold text-ink-100 leading-tight">Conversar con Rem</h2>
-                  <p class="text-[11px] ${hasKey ? 'text-teal-300' : 'text-amberwarm-300/90'} flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full ${hasKey ? 'bg-teal-300' : 'bg-amberwarm-400'}"></span>
-                    ${hasKey ? 'Gemini Flash conectado' : 'Modo offline inteligente'}
+                  <p class="text-[11px] text-amberwarm-300/90 flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amberwarm-400"></span>
+                    ${hasKey ? (db.settings.chatProvider === 'openrouter' ? 'OpenRouter · clave local' : 'Gemini · clave local') : 'IA vía servidor o modo local'}
                   </p>
                 </div>
               </div>
@@ -1616,8 +1816,8 @@
       if (window.lucide) lucide.createIcons();
       const scrollEl = modalRoot.querySelector('#rem-chat-scroll');
       scrollEl.scrollTop = scrollEl.scrollHeight;
-
-      modalRoot.querySelector('#modal-close-btn').onclick = closeModal;
+      scrollEl.addEventListener('click', event => { const btn = event.target.closest('[data-speak-rem]'); if (btn) speakRemText(btn.getAttribute('data-speak-rem')); });
+      modalRoot.querySelector('#modal-close-btn').onclick = () => { stopRemVoice(); closeModal(); };
       const apiShortcut = modalRoot.querySelector('#chat-open-api');
       if (apiShortcut) apiShortcut.onclick = () => openSettingsModal('api');
 
@@ -1685,6 +1885,20 @@
       });
     }
 
+    function speakRemText(text) {
+      if (!db.settings.remVoiceEnabled) return showToast('Activa la voz de Rem desde Ajustes.', 'info');
+      if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return showToast('Este navegador no ofrece narración de voz.', 'error');
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(String(text || '').slice(0, 5000));
+      utterance.lang = db.settings.speechLang || 'es-MX'; utterance.rate = 0.96; utterance.pitch = 1.04;
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = voices.find(v => v.lang?.toLowerCase() === utterance.lang.toLowerCase()) || voices.find(v => v.lang?.toLowerCase().startsWith('es'));
+      if (preferred) utterance.voice = preferred;
+      utterance.onerror = () => showToast('No fue posible reproducir la voz en este dispositivo.', 'error');
+      window.speechSynthesis.speak(utterance);
+    }
+    function stopRemVoice() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+
     function renderChatBubble(m) {
       if (m.role === 'user') {
         return `
@@ -1696,7 +1910,7 @@
       return `
         <div class="flex items-end gap-2">
           <div class="w-7 h-7 rounded-full rem-sprite rem-pose-chat border border-amberwarm-400/50 flex-shrink-0"></div>
-          <div class="max-w-[84%] px-4 py-2.5 rounded-3xl rounded-bl-md glass-magic text-xs text-ink-100 leading-relaxed whitespace-pre-line">${escapeHtml(m.text)}</div>
+          <div class="max-w-[84%] min-w-0"><div class="px-4 py-2.5 rounded-3xl rounded-bl-md glass-magic text-xs text-ink-100 leading-relaxed whitespace-pre-line">${escapeHtml(m.text)}</div>${db.settings.remVoiceEnabled ? `<button type="button" data-speak-rem="${escapeHtml(m.text)}" class="mt-1 ml-2 text-[10px] text-amberwarm-300 hover:text-amberwarm-200 inline-flex items-center gap-1" aria-label="Escuchar respuesta de Rem">▶ Escuchar a Rem</button>` : ''}</div>
         </div>
       `;
     }
@@ -1709,24 +1923,13 @@
     function openOnboardingModal() {
       if (!db.settings.remEnabled) return;
       const steps = [
-        {
-          pose: 'rem-pose-home',
-          title: 'Soy Rem, tu guía en ONÍRICO',
-          body: 'Te acompañaré flotando por la pantalla con consejos de acecho, silencio interno y compuertas. Tócame en cualquier momento para abrir nuestro chat, o arrástrame al borde que prefieras.',
-          badge: 'Paso 1 de 3'
-        },
-        {
-          pose: 'rem-pose-umbral',
-          title: 'Umbral: calma absoluta al despertar',
-          body: 'Al abrir Umbral, la app pasa a carbón profundo y ámbar tenue sin brillo. Ahí duermo en silencio junto a mi lámpara para no despertarte mientras dictas tu sueño en un toque.',
-          badge: 'Paso 2 de 3'
-        },
-        {
-          pose: 'rem-pose-archetypes',
-          title: 'Práctica, Camino y Brújula',
-          body: 'Medita con el cuenco vivo en Práctica, recorre los hitos luminosos del Camino y voltea las cartas de la Brújula. Si prefieres un modo minimalista, puedes apagarme en Ajustes.',
-          badge: 'Paso 3 de 3'
-        }
+        { pose: 'rem-pose-home', title: 'Soy Rem, tu guía', body: 'Te acompaño en ONÍRICO. Puedes tocarme para conversar o arrastrarme a un lugar cómodo de la pantalla.', badge: 'Paso 1 de 7' },
+        { pose: 'rem-pose-umbral', title: 'Umbral: recuerda antes de moverte', body: 'Al despertar, permanece unos instantes en calma. Recupera imágenes, sensaciones y emociones antes de incorporarte. Dicta o escribe el sueño y guárdalo en tu diario.', badge: 'Paso 2 de 7' },
+        { pose: 'rem-pose-home', title: 'Intento: cultiva la atención', body: 'Registra hábitos y prácticas cotidianas. La constancia importa más que completar todo; adapta los ejercicios a tu ritmo.', badge: 'Paso 3 de 7' },
+        { pose: 'rem-pose-practice', title: 'Práctica: recapitulación y silencio', body: 'Usa el temporizador, el cuenco y la respiración de barrido como apoyos. Puedes ajustar la señal sonora y detener la sesión cuando lo necesites.', badge: 'Paso 4 de 7' },
+        { pose: 'rem-pose-manual', title: 'Camino: aprende y contrasta', body: 'Explora capítulos, glosario, fuentes y ejercicios. Distingue las fuentes documentadas de las síntesis y propuestas prácticas.', badge: 'Paso 5 de 7' },
+        { pose: 'rem-pose-archetypes', title: 'Brújula: explora símbolos', body: 'Las cartas y arquetipos son invitaciones a reflexionar, no diagnósticos ni significados universales o predeterminados.', badge: 'Paso 6 de 7' },
+        { pose: 'rem-pose-chat', title: 'Tu espacio, tus datos', body: 'Tus registros se guardan en este navegador. Exporta respaldos periódicos. Puedes activar o desactivar mi presencia desde Ajustes y repetir este recorrido cuando quieras.', badge: 'Paso 7 de 7' }
       ];
       const s = steps[onboardingStep] || steps[0];
       const isLast = onboardingStep === steps.length - 1;
@@ -1764,6 +1967,7 @@
       `;
 
       modalRoot.querySelector('#ob-skip').onclick = () => {
+        onboardingStep = 0;
         db.settings.onboardingDone = true;
         saveDB();
         closeModal();
@@ -1771,6 +1975,7 @@
       };
       modalRoot.querySelector('#ob-next').onclick = () => {
         if (isLast) {
+          onboardingStep = 0;
           db.settings.onboardingDone = true;
           saveDB();
           closeModal();
@@ -2015,6 +2220,20 @@
       return streak;
     }
 
+    function calculateRecapStreak() {
+      const log = db.recapLog || {};
+      let streak = 0;
+      const date = new Date();
+      for (let i = 0; i < 365; i++) {
+        const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        const sessions = Array.isArray(log[iso]) ? log[iso].length : 0;
+        if (sessions > 0) streak++;
+        else if (i > 0) break;
+        date.setDate(date.getDate() - 1);
+      }
+      return streak;
+    }
+
     function getDailyQuote() {
       if (!db.dailyQuotes.length) return { text: 'Agrega tus propias frases en Ajustes.', source: 'ONÍRICO' };
       const dayNum = Math.floor(Date.now() / 86400000);
@@ -2081,12 +2300,12 @@
         if (ctx.state === 'suspended') ctx.resume();
         const now = ctx.currentTime;
         const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'triangle'; osc.frequency.setValueAtTime(780, now);
-        osc.frequency.exponentialRampToValueAtTime(390, now + 0.045);
+        osc.type = 'sine'; osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.11);
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.13, now + 0.006);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
-        osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.09);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, sweepPulseVolume), now + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.21);
       } catch(e) {}
     }
 
@@ -2447,7 +2666,7 @@
                     <h3 class="text-sm font-semibold text-amberwarm-200/95 leading-snug mb-1.5">${escapeHtml(d.title)}</h3>
                     <p class="text-xs text-ink-300 leading-relaxed line-clamp-3">${escapeHtml(d.content)}</p>
                   </div>
-                  ${d.imageData ? `<img src="${escapeHtml(d.imageData)}" alt="" class="w-16 h-16 rounded-2xl object-cover border border-white/10 flex-shrink-0 opacity-85" />` : ''}
+                  ${d.imageData ? `<img src="${escapeHtml(d.imageData)}" data-view-dream-image="${escapeHtml(d.id)}" role="button" tabindex="0" aria-label="Ampliar imagen del sueño ${escapeHtml(d.title || '')}" alt="Imagen del sueño" class="w-16 h-16 rounded-2xl object-cover border border-white/10 flex-shrink-0 opacity-85 cursor-zoom-in" />` : ''}
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 mt-3">
                   ${(d.tags || []).map(t => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.03] border border-white/[0.07] text-ink-400">${escapeHtml(t)}</span>`).join('')}
@@ -2537,13 +2756,48 @@
       return RING_CIRCUMFERENCE * (1 - frac);
     }
 
+    function getPracticeVideoCategory(video) {
+      const allowed = ['Introducción y fundamentos', 'Audiolibro', 'Series guiadas', 'Sesiones individuales', 'Otras prácticas'];
+      if (allowed.includes(video.category)) return video.category;
+      const legacy = normalizeText(video.category || '');
+      if (legacy.includes('audiolibro') || legacy.includes('libro')) return 'Audiolibro';
+      if (legacy.includes('serie') || legacy.includes('guiada')) return 'Series guiadas';
+      if (legacy.includes('introduccion') || legacy.includes('fundamento')) return 'Introducción y fundamentos';
+      if (legacy.includes('individual') || legacy.includes('sesion')) return 'Sesiones individuales';
+      return 'Otras prácticas';
+    }
+
+    function getPracticeVideoThumbnail(video) {
+      const match = (video.url || '').match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+      return match ? 'https://img.youtube.com/vi/' + match[1] + '/hqdefault.jpg' : '';
+    }
+
     function renderPracticeView() {
-      const categories = ['Todas', 'Mañana', 'Noche', 'Energía', 'Ensueño'];
-      const videos = db.magicPassesVideos.filter(v => practiceVideoFilter === 'Todas' || v.category === practiceVideoFilter);
+      const categories = ['Todas', 'Introducción y fundamentos', 'Audiolibro', 'Series guiadas', 'Sesiones individuales', 'Otras prácticas'];
+      const videos = db.magicPassesVideos.filter(v => {
+        if (!v.url) return false;
+        const category = getPracticeVideoCategory(v);
+        const stateMatch = practiceVideoFilter === 'Todas' || (practiceVideoFilter === 'Favoritos' && v.favorite) || (practiceVideoFilter === 'Vistos' && v.watched) || category === practiceVideoFilter;
+        return stateMatch && normalizeText([v.title,v.notes,category].join(' ')).includes(normalizeText(practiceVideoSearch));
+      });
 
       return `
         <div class="space-y-4">
           ${renderPracticeBanner()}
+
+          <section class="rounded-[24px] glass-magic p-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-[10px] uppercase tracking-wider text-teal-300 font-semibold">Registro de recapitulación</p>
+                <p class="text-xs text-ink-200 mt-1">Racha independiente de los hábitos de Intento</p>
+              </div>
+              <div class="text-right">
+                <p class="text-2xl font-semibold text-amberwarm-200 tabular-nums">${calculateRecapStreak()}</p>
+                <p class="text-[10px] text-ink-400">días seguidos</p>
+              </div>
+            </div>
+            <p class="text-[11px] text-ink-400 mt-2">${Object.values(db.recapLog || {}).reduce((sum, day) => sum + (Array.isArray(day) ? day.length : 0), 0)} sesiones completadas en total</p>
+          </section>
 
           <section class="rounded-[28px] glass-magic p-4">
             <div class="flex items-center justify-between mb-3">
@@ -2634,6 +2888,10 @@
                   <span>Señal sonora al llegar a ambos extremos (ojos cerrados)</span>
                   <input id="sweep-pulse-toggle" type="checkbox" ${sweepPulseEnabled ? 'checked' : ''} class="accent-amber-400 w-4 h-4" />
                 </label>
+                <label class="mt-2 flex items-center justify-between gap-3 text-[11px] text-ink-300">
+                  <span>Volumen de señal suave</span>
+                  <input id="sweep-pulse-volume" type="range" min="0.005" max="0.08" step="0.005" value="${sweepPulseVolume}" class="w-28 accent-amber-400" aria-label="Volumen de señal sonora" />
+                </label>
               </div>
             </div>
 
@@ -2682,12 +2940,16 @@
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i> Añadir
               </button>
               </div>
-            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-3">
-              ${categories.map(cat => `
-                <button type="button" data-video-cat="${cat}" class="px-3 py-1 rounded-full text-[11px] font-medium border whitespace-nowrap transition ${practiceVideoFilter === cat ? 'bg-teal-500/25 border-teal-300/55 text-teal-200' : 'bg-white/[0.05] border-white/10 text-ink-300'}">
-                  ${cat}
-                </button>
-              `).join('')}
+            <input id="practice-video-search" type="search" value="${escapeHtml(practiceVideoSearch)}" placeholder="Buscar video o práctica…" class="w-full mb-3 px-3 py-2.5 rounded-xl bg-night-950/70 border border-white/10 text-xs text-ink-100" />
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 mb-3">
+              <label class="sr-only" for="practice-video-category">Categoría de videoteca</label>
+              <select id="practice-video-category" class="w-full px-3 py-2.5 rounded-xl bg-night-950/80 border border-white/10 text-xs text-ink-100">
+                ${categories.map(cat => `<option value="${cat}" ${practiceVideoFilter === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+              </select>
+              <div class="flex gap-2">
+                <button type="button" data-video-cat="Favoritos" class="px-3 py-2 rounded-xl text-[11px] border ${practiceVideoFilter === 'Favoritos' ? 'bg-amberwarm-500/20 border-amberwarm-300/50 text-amberwarm-200' : 'bg-white/[0.04] border-white/10 text-ink-300'}">☆ Favoritos</button>
+                <button type="button" data-video-cat="Vistos" class="px-3 py-2 rounded-xl text-[11px] border ${practiceVideoFilter === 'Vistos' ? 'bg-teal-500/20 border-teal-300/40 text-teal-200' : 'bg-white/[0.04] border-white/10 text-ink-300'}">✓ Vistos</button>
+              </div>
             </div>
 
             <div class="space-y-3">
@@ -2695,7 +2957,7 @@
                 const embed = parseVideoEmbedUrl(v.url);
                 return `
                   <div class="rounded-2xl bg-night-950/60 border border-white/10 overflow-hidden">
-                    ${embed ? `<div class="aspect-video bg-black"><iframe src="${escapeHtml(embed)}" title="${escapeHtml(v.title)}" class="w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>` : v.url ? `
+                    ${embed ? `<div class="aspect-video bg-black"><iframe src="${escapeHtml(embed)}" title="${escapeHtml(v.title)}" class="w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>` : getPracticeVideoThumbnail(v) ? `<img src="${getPracticeVideoThumbnail(v)}" alt="Miniatura de ${escapeHtml(v.title)}" loading="lazy" class="w-full aspect-video object-cover bg-night-900" />` : v.url ? `
                       <div class="p-3 bg-white/[0.03] border-b border-white/[0.08] flex items-center justify-between">
                         <span class="text-[11px] text-ink-300 truncate max-w-[70%]">${escapeHtml(v.url)}</span>
                         <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" class="text-[11px] text-amberwarm-300 hover:underline">Abrir video ↗</a>
@@ -2709,9 +2971,13 @@
                     <div class="p-3.5">
                       <div class="flex items-center justify-between gap-2 mb-1">
                         <h4 class="text-xs font-semibold text-ink-100">${escapeHtml(v.title)}</h4>
-                        <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-white/[0.07] border border-white/12 text-amberwarm-200">${escapeHtml(v.category)}</span>
+                        <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-white/[0.07] border border-white/12 text-amberwarm-200">${escapeHtml(getPracticeVideoCategory(v))}</span>
                       </div>
                       <p class="text-[11px] text-ink-300 leading-relaxed">${escapeHtml(v.notes)}</p>
+                      <div class="flex items-center gap-2 mt-3 pt-2 border-t border-white/[.07]">
+                        <button type="button" data-toggle-video-favorite="${escapeHtml(v.id)}" aria-pressed="${v.favorite ? 'true' : 'false'}" class="px-2.5 py-1 rounded-full text-[10px] border ${v.favorite ? 'bg-amberwarm-500/15 border-amberwarm-400/35 text-amberwarm-200' : 'bg-white/[.04] border-white/10 text-ink-400'}">${v.favorite ? '★ Favorito' : '☆ Favorito'}</button>
+                        <button type="button" data-toggle-video-seen="${escapeHtml(v.id)}" aria-pressed="${v.watched ? 'true' : 'false'}" class="px-2.5 py-1 rounded-full text-[10px] border ${v.watched ? 'bg-teal-500/15 border-teal-400/35 text-teal-200' : 'bg-white/[.04] border-white/10 text-ink-400'}">${v.watched ? '✓ Visto' : 'Marcar visto'}</button>
+                      </div>
                     </div>
                   </div>
                 `;
@@ -2875,7 +3141,8 @@
     function renderManualView() {
       const sortedChapters = [...db.manualChapters].map(ch=>({...ch,...(CAMINO_MODULE_EXPANSIONS[ch.id]||{}),...ch})).sort((a,b)=>(a.order||0)-(b.order||0));
       const explored = db.exploredChapters || [];
-      const done = explored.length;
+      const done = sortedChapters.filter(ch => explored.includes(ch.id)).length;
+      const nextChapter = sortedChapters.find(ch => !explored.includes(ch.id));
       const pct = sortedChapters.length ? Math.round(done / sortedChapters.length * 100) : 0;
       const tabs = [['home','Aula'],['library','Biblioteca'],['modules','Módulos'],['glossary','Glosario'],['practice','Laboratorio'],['activities','Actividades'],['progress','Mi aprendizaje'],['contingency','Contingencia'],['editor','Editar Camino']];
       const tabbar = `<div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">${tabs.map(([id,label])=>`<button type="button" data-manual-tab="${id}" class="px-3.5 py-2 rounded-full text-[11px] whitespace-nowrap border transition ${manualTab===id?'bg-amberwarm-500/20 border-amberwarm-400/50 text-amberwarm-200':'bg-white/[0.035] border-white/10 text-ink-300'}">${label}</button>`).join('')}</div>`;
@@ -2888,7 +3155,25 @@
         const filtered = allSources.filter(b=>(manualLibraryFilter==='Todos'||b.level===manualLibraryFilter||b.kind===manualLibraryFilter) && normalizeText([b.title,b.author,b.themes.join(' '),b.summary].join(' ')).includes(normalizeText(manualSearch)));
         body = `<section class="rounded-3xl glass-magic p-4 space-y-3"><div><h2 class="text-base font-semibold text-ink-100">Biblioteca temática</h2><p class="text-[11px] text-ink-400 mt-1">Obras aportadas para el estudio. Las fichas distinguen lo que el libro aborda de las interpretaciones didácticas de ONÍRICO.</p></div><input id="camino-library-search" value="${escapeHtml(manualSearch)}" placeholder="Buscar título, autor o tema…" class="w-full px-3.5 py-3 rounded-2xl bg-night-950/70 border border-white/10 text-xs text-ink-100"/><div class="flex gap-1.5 overflow-x-auto no-scrollbar">${['Todos','Inicial–Avanzado','Intermedio','Avanzado','Práctica y relato','Manual contemplativo','Psicología simbólica','Investigación histórico-religiosa'].map(f=>`<button type="button" data-library-filter="${escapeHtml(f)}" class="px-3 py-1.5 rounded-full text-[10px] whitespace-nowrap ${manualLibraryFilter===f?'bg-amberwarm-500/20 text-amberwarm-200 border border-amberwarm-400/40':'bg-white/[.04] text-ink-400 border border-white/10'}">${f}</button>`).join('')}</div><p class="text-[10px] text-ink-500">${filtered.length} obras encontradas</p><div class="space-y-2">${filtered.map(b=>`<article class="rounded-2xl bg-white/[.035] border border-white/[.08] p-3"><div class="flex justify-between gap-2"><div><h3 class="text-xs font-semibold text-ink-100">${escapeHtml(b.title)}</h3><p class="text-[11px] text-amberwarm-200 mt-0.5">${escapeHtml(b.author)} · ${escapeHtml(b.year)}</p></div><span class="text-[9px] text-ink-400 border border-white/10 rounded-full px-2 py-1 h-fit">${escapeHtml(b.level)}</span></div><p class="text-[11px] text-ink-300 leading-relaxed mt-2">${escapeHtml(b.summary)}</p><div class="flex flex-wrap gap-1 mt-2">${b.themes.map(t=>`<span class="text-[9px] px-2 py-1 rounded-full bg-violet-400/10 text-violet-200">${escapeHtml(t)}</span>`).join('')}</div><p class="text-[10px] text-ink-500 mt-2"><b>Referencia:</b> ${escapeHtml(b.source)}</p></article>`).join('')||'<p class="text-xs text-ink-400 p-3">No hay resultados. Prueba otra búsqueda.</p>'}</div></section>`;
       } else if (manualTab === 'modules') {
-        body = `<section class="rounded-3xl glass-magic p-4"><h2 class="text-base font-semibold text-ink-100">Ruta de estudio</h2><p class="text-[11px] text-ink-400 mt-1">Abre una lección para estudiar su explicación, conceptos, reflexión y evaluación breve.</p></section><div class="space-y-2">${sortedChapters.map((ch,i)=>{const isDone=explored.includes(ch.id);const score=db.learningQuizResults?.[ch.id];return `<button type="button" data-open-chapter="${escapeHtml(ch.id)}" class="w-full text-left rounded-3xl glass-magic p-4 flex gap-3 items-start"><span class="w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center bg-amberwarm-500/15 border border-amberwarm-400/25 text-amberwarm-200 text-xs font-semibold">${String(i+1).padStart(2,'0')}</span><span class="min-w-0 flex-1"><span class="text-[10px] text-amberwarm-300 uppercase tracking-wider">${escapeHtml(ch.tag||'Módulo')}</span><b class="block text-xs text-ink-100 mt-1">${escapeHtml(ch.title)}</b><span class="block text-[11px] text-ink-400 mt-1">${escapeHtml(ch.summary||'')}</span><span class="block text-[10px] text-ink-500 mt-2">${isDone?'✓ Lección explorada':'Pendiente'}${score?` · Evaluación ${score.score}/${score.total}`:''}</span></span><span class="text-ink-500">›</span></button>`}).join('')}</div>`;
+        const moduleQuery = normalizeText(manualSearch);
+        const visibleModules = sortedChapters.filter(ch => {
+          const isDone = explored.includes(ch.id);
+          const matchesState = manualModuleFilter === 'Todos' || (manualModuleFilter === 'Explorados' && isDone) || (manualModuleFilter === 'Pendientes' && !isDone);
+          const matchesText = normalizeText([ch.title,ch.tag,ch.summary,ch.source].join(' ')).includes(moduleQuery);
+          return matchesState && matchesText;
+        });
+        body = `<section class="rounded-3xl glass-magic p-4 space-y-3">
+          <div class="flex items-start justify-between gap-3"><div><h2 class="text-base font-semibold text-ink-100">Ruta de estudio</h2><p class="text-[11px] text-ink-400 mt-1">Avanza a tu ritmo. Cada módulo reúne lectura, conceptos, reflexión y una comprobación breve.</p></div><span class="text-xs text-amberwarm-200 font-semibold">${done}/${sortedChapters.length}</span></div>
+          <div class="h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-amberwarm-400 to-teal-300" style="width:${pct}%"></div></div>
+          <div class="flex items-center justify-between text-[10px] text-ink-400"><span>${pct}% del recorrido explorado</span><span>${sortedChapters.length-done} por explorar</span></div>
+          ${nextChapter ? `<button type="button" data-open-chapter="${escapeHtml(nextChapter.id)}" class="w-full rounded-2xl btn-magic text-night-950 py-3 px-4 text-xs font-semibold text-left flex items-center justify-between"><span><span class="block text-[9px] uppercase tracking-wider opacity-70">Siguiente paso sugerido</span>${escapeHtml(nextChapter.title)}</span><span aria-hidden="true">→</span></button>` : '<div class="rounded-2xl bg-teal-500/10 border border-teal-400/20 p-3 text-xs text-teal-200">Has marcado todos los módulos como explorados. Puedes volver a ellos cuando quieras.</div>'}
+          <input id="camino-module-search" type="search" value="${escapeHtml(manualSearch)}" placeholder="Buscar módulo, tema o fuente…" class="w-full px-3.5 py-3 rounded-2xl bg-night-950/70 border border-white/10 text-xs text-ink-100" />
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${['Todos','Pendientes','Explorados'].map(f=>`<button type="button" data-module-filter="${f}" class="px-3 py-1.5 rounded-full text-[10px] whitespace-nowrap border ${manualModuleFilter===f?'bg-amberwarm-500/20 border-amberwarm-400/40 text-amberwarm-200':'bg-white/[.04] border-white/10 text-ink-400'}">${f}</button>`).join('')}</div>
+          <p class="text-[10px] text-ink-500">${visibleModules.length} módulos en esta vista</p>
+        </section>
+        <div class="space-y-2">${visibleModules.map(ch=>{const i=sortedChapters.findIndex(x=>x.id===ch.id);const isDone=explored.includes(ch.id);const score=db.learningQuizResults?.[ch.id];return `<button type="button" data-open-chapter="${escapeHtml(ch.id)}" class="w-full text-left rounded-3xl glass-magic p-4 flex gap-3 items-start">
+          <span class="w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center ${isDone?'bg-teal-500/15 border border-teal-400/30 text-teal-200':'bg-amberwarm-500/15 border border-amberwarm-400/25 text-amberwarm-200'} text-xs font-semibold">${isDone?'✓':String(i+1).padStart(2,'0')}</span>
+          <span class="min-w-0 flex-1"><span class="text-[10px] text-amberwarm-300 uppercase tracking-wider">${escapeHtml(ch.tag||'Módulo')}</span><b class="block text-xs text-ink-100 mt-1">${escapeHtml(ch.title)}</b><span class="block text-[11px] text-ink-400 mt-1">${escapeHtml(ch.summary||'')}</span><span class="block text-[10px] text-ink-500 mt-2">${isDone?'✓ Lección explorada':'Pendiente'}${score?` · Evaluación ${score.score}/${score.total}`:''}</span></span><span class="text-ink-500">›</span></button>`}).join('')||'<p class="text-xs text-ink-400 p-4">No encontramos módulos con esos criterios.</p>'}</div>`;
       } else if (manualTab === 'glossary') {
         const q=manualSearch;
         const glossary=[...CAMINO_GLOSSARY_RICH.map(x=>({...x,...(db.caminoOverrides?.glossary?.[x.id]||{})})),...(db.caminoCustomGlossary||[])];
@@ -2910,8 +3195,17 @@
         <details class="rounded-3xl glass-magic p-4"><summary class="cursor-pointer text-xs font-semibold text-amberwarm-200">＋ Galería de imágenes y diagramas</summary><p class="text-[10px] text-ink-400 mt-2">Sube diagramas, mapas, ilustraciones o fotografías. Se comprimen para almacenamiento local y puedes asignarlos a un módulo mediante su URL de datos en el campo imagen.</p><input id="camino-gallery-upload" type="file" accept="image/*" multiple class="block w-full text-[10px] text-ink-300 mt-2"> <div class="grid grid-cols-2 gap-2 mt-3">${(db.caminoMedia||[]).map((m,i)=>`<div class="rounded-xl bg-white/[.04] overflow-hidden"><img src="${m.data}" alt="${escapeHtml(m.name)}" class="w-full aspect-video object-cover"><p class="text-[9px] text-ink-300 p-2 break-all">${escapeHtml(m.name)}</p><button type="button" data-copy-media="${i}" class="text-[9px] text-teal-200 px-2 pb-2">Copiar referencia</button><button type="button" data-del-media="${i}" class="text-[9px] text-rose-300 px-2 pb-2">Eliminar</button></div>`).join('')}</div></details>`;
       } else if (manualTab === 'progress') {
         const notes=Object.entries(db.learningNotes||{}).filter(([k,v])=>v&&v.trim());
-        const scores=Object.values(db.learningQuizResults||{});
-        body = `<section class="rounded-3xl glass-magic p-4 space-y-3"><h2 class="text-base font-semibold text-ink-100">Mi aprendizaje</h2><div class="grid grid-cols-3 gap-2"><div class="rounded-2xl bg-white/[.04] p-3"><b class="text-lg text-amberwarm-200">${done}</b><p class="text-[10px] text-ink-400">Módulos vistos</p></div><div class="rounded-2xl bg-white/[.04] p-3"><b class="text-lg text-amberwarm-200">${scores.length}</b><p class="text-[10px] text-ink-400">Pruebas hechas</p></div><div class="rounded-2xl bg-white/[.04] p-3"><b class="text-lg text-amberwarm-200">${notes.length}</b><p class="text-[10px] text-ink-400">Notas guardadas</p></div></div><h3 class="text-xs font-semibold text-ink-200">Notas por módulo</h3>${notes.map(([id,n])=>{const ch=sortedChapters.find(c=>c.id===id);return `<div class="rounded-2xl bg-white/[.035] p-3"><b class="text-xs text-amberwarm-200">${escapeHtml(ch?.title||id)}</b><p class="text-[11px] text-ink-300 whitespace-pre-line mt-1">${escapeHtml(n)}</p></div>`}).join('')||'<p class="text-[11px] text-ink-500">Aún no hay notas. Guarda una reflexión desde cualquier módulo.</p>'}<h3 class="text-xs font-semibold text-ink-200 pt-2">Evaluaciones</h3>${Object.entries(db.learningQuizResults||{}).map(([id,r])=>`<p class="text-[11px] text-ink-400">${escapeHtml(sortedChapters.find(c=>c.id===id)?.title||id)}: ${r.score}/${r.total} · ${escapeHtml(r.date||'')}</p>`).join('')||'<p class="text-[11px] text-ink-500">Aún no has realizado pruebas.</p>'}</section>`;
+        const scores=Object.entries(db.learningQuizResults||{});
+        const scoreCount=scores.length;
+        const average=scoreCount?Math.round(scores.reduce((sum,[,r])=>sum+(Number(r.score)||0),0)/scores.reduce((sum,[,r])=>sum+(Number(r.total)||0),0)*100):0;
+        body = `<section class="rounded-3xl glass-magic p-4 space-y-4">
+          <div><span class="text-[10px] uppercase tracking-[.18em] text-amberwarm-300">Tu recorrido</span><h2 class="text-lg font-serif text-ink-100 mt-1">Mi aprendizaje</h2><p class="text-[11px] text-ink-400 mt-1">Un registro personal de lo que has leído, comprendido y escrito. El avance se basa en los módulos que marcas conscientemente como explorados.</p></div>
+          <div class="rounded-2xl bg-white/[.04] p-3 space-y-2"><div class="flex justify-between items-end"><b class="text-2xl text-amberwarm-200">${pct}%</b><span class="text-[10px] text-ink-400">${done} de ${sortedChapters.length} módulos</span></div><div class="h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-amberwarm-400 to-teal-300" style="width:${pct}%"></div></div>${nextChapter?`<button type="button" data-open-chapter="${escapeHtml(nextChapter.id)}" class="text-[11px] text-teal-200">Continuar con: ${escapeHtml(nextChapter.title)} →</button>`:'<p class="text-[11px] text-teal-200">Has explorado todos los módulos disponibles.</p>'}</div>
+          <div class="grid grid-cols-3 gap-2"><div class="rounded-2xl bg-white/[.04] p-3"><b class="text-lg text-amberwarm-200">${done}</b><p class="text-[10px] text-ink-400">Módulos</p></div><div class="rounded-2xl bg-white/[.04] p-3"><b class="text-lg text-amberwarm-200">${scoreCount}</b><p class="text-[10px] text-ink-400">Evaluaciones</p></div><div class="rounded-2xl bg-white/[.04] p-3"><b class="text-lg text-amberwarm-200">${notes.length}</b><p class="text-[10px] text-ink-400">Notas</p></div></div>
+          <div class="rounded-2xl bg-violet-500/[.07] border border-violet-400/15 p-3"><span class="text-[10px] uppercase tracking-wider text-violet-200">Comprensión en evaluaciones</span><b class="block text-xl text-ink-100 mt-1">${scoreCount?average+'%':'—'}</b><p class="text-[10px] text-ink-400 mt-1">${scoreCount?'Promedio de respuestas correctas en tus evaluaciones registradas.':'Cuando completes una evaluación aparecerá aquí tu promedio.'}</p></div>
+          <h3 class="text-xs font-semibold text-ink-200">Notas por módulo</h3>${notes.map(([id,n])=>{const ch=sortedChapters.find(c=>c.id===id);return `<div class="rounded-2xl bg-white/[.035] p-3"><b class="text-xs text-amberwarm-200">${escapeHtml(ch?.title||id)}</b><p class="text-[11px] text-ink-300 whitespace-pre-line mt-1">${escapeHtml(n)}</p></div>`}).join('')||'<p class="text-[11px] text-ink-500">Aún no hay notas. Guarda una reflexión desde cualquier módulo.</p>'}
+          <h3 class="text-xs font-semibold text-ink-200 pt-2">Evaluaciones</h3>${scores.map(([id,r])=>`<p class="text-[11px] text-ink-400">${escapeHtml(sortedChapters.find(c=>c.id===id)?.title||id)}: ${r.score}/${r.total} · ${escapeHtml(r.date||'')}</p>`).join('')||'<p class="text-[11px] text-ink-500">Aún no has realizado pruebas.</p>'}
+        </section>`;
       } else if (manualTab === 'contingency') {
         body = `<div class="rounded-3xl border border-amberwarm-400/20 bg-amberwarm-500/[.06] p-4 text-xs text-ink-300">Protocolos de consulta rápida. Úsalos como recordatorios de las propuestas de los textos, no como garantías de control del sueño.</div><div class="space-y-2">${db.contingencies.map(ct=>`<article class="rounded-3xl glass-magic p-4"><h3 class="text-xs font-semibold text-amberwarm-200 mb-1">${escapeHtml(ct.situation)}</h3><p class="text-xs text-ink-300 leading-relaxed">${escapeHtml(ct.action)}</p></article>`).join('')}</div>`;
       }
@@ -3047,9 +3341,16 @@
             </div>
             <span class="text-[11px] px-3 py-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/35 text-fuchsia-200">${db.archetypes.length} cartas</span>
           </div>
-
+          <section class="rounded-2xl glass-magic p-3 space-y-2.5">
+            <input id="archetype-search" type="search" value="${escapeHtml(archetypeSearch)}" placeholder="Buscar arquetipo, rasgo o pregunta…" class="w-full px-3 py-2.5 rounded-xl bg-night-950/70 border border-white/10 text-xs text-ink-100">
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+              ${['Todas','Con sueños','Sin sueños'].map(f=>`<button type="button" data-archetype-filter="${f}" class="px-3 py-1.5 rounded-full text-[10px] whitespace-nowrap border ${archetypeLinkFilter===f?'bg-amberwarm-500/20 border-amberwarm-400/40 text-amberwarm-200':'bg-white/[.04] border-white/10 text-ink-400'}">${f}</button>`).join('')}
+            </div>
+            <p class="text-[9px] text-ink-500">${db.archetypes.filter(a=>{const linked=db.dreams.some(d=>(d.archetypeIds||[]).includes(a.id));return (archetypeLinkFilter==='Todas'||(archetypeLinkFilter==='Con sueños'&&linked)||(archetypeLinkFilter==='Sin sueños'&&!linked))&&normalizeText([a.name,a.description,(a.questions||[]).join(' ')].join(' ')).includes(normalizeText(archetypeSearch));}).length} cartas coinciden</p>
+          </section>
           <div class="grid grid-cols-2 gap-3.5">
-            ${db.archetypes.map((a, index) => {
+            ${db.archetypes.filter(a=>{const linked=db.dreams.some(d=>(d.archetypeIds||[]).includes(a.id));return (archetypeLinkFilter==='Todas'||(archetypeLinkFilter==='Con sueños'&&linked)||(archetypeLinkFilter==='Sin sueños'&&!linked))&&normalizeText([a.name,a.description,(a.questions||[]).join(' ')].join(' ')).includes(normalizeText(archetypeSearch));}).map(a => {
+              const index = db.archetypes.findIndex(x => x.id === a.id);
               const linkedCount = db.dreams.filter(d => (d.archetypeIds || []).includes(a.id)).length;
               const art = renderArchetypeArtwork(a);
               const isFlipped = flippedArchetypes.has(a.id);
@@ -3264,6 +3565,37 @@
     /* =========================================================================
        17. DREAM EDITOR MODAL
        ========================================================================= */
+    function openDreamImageViewer(dreamId) {
+      const dream = db.dreams.find(item => item.id === dreamId);
+      if (!dream || !dream.imageData) return;
+      const modalRoot = document.getElementById('modal-root');
+      modalRoot.classList.remove('hidden');
+      modalRoot.innerHTML = `
+        <div id="dream-image-viewer-backdrop" class="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label="Visor de imagen del sueño">
+          <div class="w-full max-w-5xl flex items-center justify-between gap-3 mb-3">
+            <div class="min-w-0">
+              <p class="text-xs text-amberwarm-300 font-medium">Umbral · Imagen del sueño</p>
+              <h2 class="text-sm text-ink-100 truncate">${escapeHtml(dream.title || 'Registro sin título')}</h2>
+            </div>
+            <button type="button" id="dream-image-viewer-close" class="w-10 h-10 flex-shrink-0 rounded-full bg-white/10 text-white text-xl" aria-label="Cerrar visor">×</button>
+          </div>
+          <img src="${escapeHtml(dream.imageData)}" alt="${escapeHtml(dream.title || 'Imagen del sueño')}" class="max-w-full max-h-[78vh] object-contain rounded-xl shadow-2xl" />
+          <p class="text-[11px] text-ink-400 mt-3">Toca fuera de la imagen o presiona Escape para cerrar. El registro permanece sin cambios.</p>
+        </div>`;
+      const onKey = event => {
+        if (event.key === 'Escape') close();
+      };
+      const close = () => {
+        document.removeEventListener('keydown', onKey);
+        closeModal();
+      };
+      modalRoot.querySelector('#dream-image-viewer-close').onclick = close;
+      modalRoot.querySelector('#dream-image-viewer-backdrop').onclick = event => {
+        if (event.target.id === 'dream-image-viewer-backdrop') close();
+      };
+      document.addEventListener('keydown', onKey);
+    }
+
     function openDreamModal(dreamId = null, prefillDate = null, autoStartVoice = false, prefillContent = '') {
       const existing = dreamId ? db.dreams.find(d => d.id === dreamId) : null;
       const draft = existing ? deepClone(existing) : {
@@ -3719,10 +4051,11 @@
             <input id="cms-v-title" type="text" placeholder="Título del pase o serie" required class="w-full px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100" />
             <div class="grid grid-cols-2 gap-2">
               <select id="cms-v-cat" class="px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100">
-                <option value="Mañana">Mañana</option>
-                <option value="Noche">Noche</option>
-                <option value="Energía">Energía</option>
-                <option value="Ensueño">Ensueño</option>
+                <option value="Introducción y fundamentos">Introducción y fundamentos</option>
+                <option value="Audiolibro">Audiolibro</option>
+                <option value="Series guiadas">Series guiadas</option>
+                <option value="Sesiones individuales">Sesiones individuales</option>
+                <option value="Otras prácticas">Otras prácticas</option>
               </select>
               <input id="cms-v-url" type="url" placeholder="URL YouTube o Vimeo" class="px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100" />
             </div>
@@ -3815,7 +4148,7 @@
               <option value="gemini" ${((db.settings.chatProvider || 'gemini') === 'gemini') ? 'selected' : ''}>Google Gemini (nivel gratuito)</option>
               <option value="openrouter" ${db.settings.chatProvider === 'openrouter' ? 'selected' : ''}>OpenRouter (modelos gratuitos)</option>
             </select>
-            <p class="text-[10px] text-ink-400 mt-1">Elige un proveedor. Las claves se guardan localmente en este navegador; no las compartas ni publiques el HTML con las claves incluidas.</p>
+            <p class="text-[10px] text-amberwarm-200 mt-1">Recomendado: configura GEMINI_API_KEY u OPENROUTER_API_KEY como variables de entorno en Netlify. Rem usará el proxy seguro del servidor y no necesitarás guardar claves aquí. Las claves introducidas en estos campos siguen almacenándose localmente y solo se conservan por compatibilidad; no son el método recomendado.</p>
           </div>
           <div>
             <label class="block text-[11px] text-teal-200 font-medium mb-1">API Key de Google Gemini</label>
@@ -3833,12 +4166,12 @@
             <label class="block text-[11px] text-amberwarm-300 font-medium mb-1">Proveedor de generación de imágenes</label>
             <select id="cms-image-provider" class="w-full px-3 py-2 rounded-xl bg-night-950/80 border border-amberwarm-400/30 text-xs text-ink-100">
               <option value="pollinations" ${(db.settings.imageProvider || 'pollinations') === 'pollinations' ? 'selected' : ''}>Pollinations · alternativa gratuita sin clave (sujeta a límites)</option>
-              <option value="openai" ${db.settings.imageProvider === 'openai' ? 'selected' : ''}>OpenAI / endpoint compatible (puede tener costo)</option>
+              <option value="openai" ${db.settings.imageProvider === 'openai' ? 'selected' : ''}>OpenAI vía servidor (requiere OPENAI_API_KEY en Netlify)</option>
             </select>
-            <p class="text-[10px] text-ink-400 mt-1">Para probar sin pagar, deja Pollinations seleccionado y la clave vacía. El servicio gratuito puede aplicar límites o cambiar disponibilidad.</p>
+            <p class="text-[10px] text-ink-400 mt-1">Para usar OpenAI sin exponer claves en el navegador, configura OPENAI_API_KEY en Netlify y deja vacía la clave local. Pollinations sigue disponible como alternativa sujeta a sus límites.</p>
           </div>
           <div>
-            <label class="block text-[11px] text-ink-300 mb-1">API Key para imágenes (solo proveedor OpenAI / compatible)</label>
+            <label class="block text-[11px] text-ink-300 mb-1">Clave local opcional para proveedor OpenAI (menos recomendable que la variable segura del servidor)</label>
             <input id="cms-api-img-key" type="password" value="${escapeHtml(db.settings.imageApiKey || '')}" placeholder="sk-... (opcional)" class="w-full px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100" />
           </div>
           <div>
@@ -3851,8 +4184,9 @@
             <p class="text-[10px] text-ink-400 mt-1">Sube el imagotipo en PNG, JPG o WebP. Se ajustará y guardará localmente para sustituir el archivo /icono-rem.png que no viene incluido en un HTML independiente.</p>
             <div id="cms-brand-logo-preview" class="mt-2 ${db.settings.logoData ? '' : 'hidden'}"><img src="${db.settings.logoData || ''}" alt="Vista previa del logotipo" class="w-16 h-16 rounded-xl object-contain bg-night-950 p-1 border border-white/10" /></div>
           </div>
+          <div class="rounded-2xl border border-teal-400/20 bg-teal-500/[.04] p-3 space-y-2"><div class="flex items-center justify-between gap-3"><div><label for="cms-rem-voice" class="block text-[11px] text-teal-200 font-medium">Narración de Rem</label><p class="text-[10px] text-ink-400 mt-1">Lee sus respuestas con la voz en español disponible en tu dispositivo.</p></div><input id="cms-rem-voice" type="checkbox" ${db.settings.remVoiceEnabled !== false ? 'checked' : ''} class="w-4 h-4 accent-teal-400"></div><button type="button" id="btn-test-rem-voice" class="px-3 py-2 rounded-full bg-teal-500/10 border border-teal-400/25 text-[10px] text-teal-200">Probar voz de Rem</button><p class="text-[9px] text-ink-500">La voz concreta depende de las voces instaladas en el navegador o sistema operativo. No cambia la apariencia ni el personaje de Rem.</p></div>
           <div>
-            <label class="block text-[11px] text-ink-300 mb-1">Idioma de dictado (Web Speech API)</label>
+            <label class="block text-[11px] text-ink-300 mb-1">Idioma de dictado y narración (Web Speech API)</label>
             <select id="cms-speech-lang" class="w-full px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100">
               <option value="es-MX" ${db.settings.speechLang === 'es-MX' ? 'selected' : ''}>Español (México)</option>
               <option value="es-ES" ${db.settings.speechLang === 'es-ES' ? 'selected' : ''}>Español (España)</option>
@@ -4006,7 +4340,7 @@
             if (!v) return;
             body.querySelector('#cms-v-id').value = v.id;
             body.querySelector('#cms-v-title').value = v.title || '';
-            body.querySelector('#cms-v-cat').value = v.category || 'Mañana';
+            body.querySelector('#cms-v-cat').value = getPracticeVideoCategory(v);
             body.querySelector('#cms-v-url').value = v.url || '';
             body.querySelector('#cms-v-notes').value = v.notes || '';
             body.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4095,6 +4429,9 @@
           reader.readAsDataURL(file);
         };
 
+        const testRemVoice = body.querySelector('#btn-test-rem-voice');
+        if (testRemVoice) testRemVoice.onclick = () => { const enabled = body.querySelector('#cms-rem-voice').checked; if (!enabled) { showToast('Activa primero la narración de Rem.', 'info'); return; } db.settings.remVoiceEnabled = true; db.settings.speechLang = body.querySelector('#cms-speech-lang').value; speakRemText('Hola. Soy Rem. Puedo acompañarte leyendo mis respuestas en voz alta. La voz depende de tu dispositivo.'); };
+
         body.querySelector('#cms-api-form').onsubmit = (e) => {
           e.preventDefault();
           db.settings.geminiApiKey = body.querySelector('#cms-api-gemini-key').value.trim();
@@ -4105,12 +4442,16 @@
           db.settings.imageProvider = body.querySelector('#cms-image-provider').value;
           db.settings.imageApiEndpoint = body.querySelector('#cms-api-img-url').value.trim();
           db.settings.speechLang = body.querySelector('#cms-speech-lang').value;
+          db.settings.remVoiceEnabled = body.querySelector('#cms-rem-voice').checked;
           saveDB();
           showToast('Configuración guardada.', 'success');
         };
 
         body.querySelector('#btn-export-json').onclick = () => {
-          const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+          // Nunca incluir credenciales en un respaldo que pueda compartirse.
+          const safeBackup = deepClone(db);
+          safeBackup.settings = { ...(safeBackup.settings || {}), geminiApiKey: '', openRouterApiKey: '', imageApiKey: '' };
+          const blob = new Blob([JSON.stringify(safeBackup, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url; a.download = `onirico_respaldo_${getTodayISO()}.json`;
@@ -4126,9 +4467,29 @@
           reader.onload = (ev) => {
             try {
               const parsed = JSON.parse(ev.target.result);
-              if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.dreams)) throw new Error('Formato inválido');
-              db = { ...deepClone(DEFAULT_DB), ...parsed, settings: { ...DEFAULT_DB.settings, ...(parsed.settings || {}) } };
-              saveDB(); showToast('Respaldo importado en ONÍRICO.', 'success');
+              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.dreams)) throw new Error('Formato inválido');
+              if (parsed.dreams.some(d => !d || typeof d !== 'object' || typeof d.id !== 'string')) throw new Error('Registro de sueños inválido');
+              // Respaldo transaccional antes de importar: si no puede crearse, no se modifica la base.
+              const currentRaw = localStorage.getItem(STORAGE_KEY);
+              if (currentRaw) {
+                const importBackupKey = `${STORAGE_KEY}.preimport.${Date.now()}`;
+                localStorage.setItem(importBackupKey, currentRaw);
+              }
+              const currentSecrets = {
+                geminiApiKey: db.settings.geminiApiKey || '',
+                openRouterApiKey: db.settings.openRouterApiKey || '',
+                imageApiKey: db.settings.imageApiKey || ''
+              };
+              const importedSettings = { ...DEFAULT_DB.settings, ...(parsed.settings || {}), ...currentSecrets };
+              db = {
+                ...deepClone(DEFAULT_DB),
+                ...parsed,
+                version: 5,
+                recapLog: parsed.recapLog && typeof parsed.recapLog === 'object' ? parsed.recapLog : {},
+                settings: importedSettings
+              };
+              storageRecoveryRequired = false;
+              saveDB(); showToast('Respaldo importado. Las claves locales actuales se conservaron y no se importaron claves del archivo.', 'success');
               openSettingsModal('api'); renderCurrentView();
             } catch (err) { showToast('Archivo JSON inválido o incompatible.', 'error'); }
           };
@@ -4198,7 +4559,12 @@
           clearInterval(timerState.intervalId);
           timerState.intervalId = null; timerState.endTimestamp = null; timerState.running = false; timerState.remainingSec = 0;
           releaseWakeLock(); playSingingBowl(0.6);
-          showToast(db.settings.remEnabled ? 'Rem: Sesión completada. Regresa al presente con ligereza.' : 'Sesión finalizada.', db.settings.remEnabled ? 'rem' : 'success');
+          const recapDate = getTodayISO();
+          db.recapLog = db.recapLog || {};
+          db.recapLog[recapDate] = Array.isArray(db.recapLog[recapDate]) ? db.recapLog[recapDate] : [];
+          db.recapLog[recapDate].push({ id: `recap-${Date.now()}`, completedAt: new Date().toISOString(), durationSec: timerState.durationSec });
+          saveDB();
+          showToast(db.settings.remEnabled ? 'Rem: Sesión completada y registrada. Regresa al presente con ligereza.' : 'Sesión finalizada y registrada.', db.settings.remEnabled ? 'rem' : 'success');
           if (currentView === 'practice') renderCurrentView();
           return;
         }
@@ -4238,6 +4604,10 @@
 
       main.querySelectorAll('[data-toggle-check]').forEach(btn => { btn.onclick = () => toggleChecklistItem(btn.dataset.toggleCheck); });
       main.querySelectorAll('[data-open-dream]').forEach(el => { el.onclick = () => openDreamModal(el.dataset.openDream); });
+      main.querySelectorAll('[data-view-dream-image]').forEach(img => {
+        img.onclick = (event) => { event.stopPropagation(); openDreamImageViewer(img.dataset.viewDreamImage); };
+        img.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); openDreamImageViewer(img.dataset.viewDreamImage); } };
+      });
 
       // Home
       const homeUmbral = main.querySelector('#btn-home-go-umbral');
@@ -4329,7 +4699,9 @@
       const toneSelect = main.querySelector('#bowl-tone-select');
       if (toneSelect) toneSelect.onchange = () => { bowlTone = toneSelect.value; };
       const pulseToggle = main.querySelector('#sweep-pulse-toggle');
-      if (pulseToggle) pulseToggle.onchange = () => { sweepPulseEnabled = pulseToggle.checked; };
+      if (pulseToggle) pulseToggle.onchange = () => { sweepPulseEnabled = pulseToggle.checked; db.settings.sweepPulseEnabled = sweepPulseEnabled; saveDB(); };
+      const pulseVolume = main.querySelector('#sweep-pulse-volume');
+      if (pulseVolume) pulseVolume.oninput = () => { sweepPulseVolume = Number(pulseVolume.value); db.settings.sweepPulseVolume = sweepPulseVolume; saveDB(); };
       const testBowl = main.querySelector('#btn-test-bowl');
       if (testBowl) testBowl.onclick = () => playSingingBowl(0.5);
       const breathPaceBtn = main.querySelector('#btn-breath-pace');
@@ -4367,6 +4739,11 @@
       if (timerReset) timerReset.onclick = resetTimer;
 
       main.querySelectorAll('[data-video-cat]').forEach(btn => { btn.onclick = () => { practiceVideoFilter = btn.dataset.videoCat; renderCurrentView(); }; });
+      const videoCategory = main.querySelector('#practice-video-category');
+      if (videoCategory) videoCategory.onchange = () => { practiceVideoFilter = videoCategory.value; renderCurrentView(); };
+      const videoSearch = main.querySelector('#practice-video-search'); if (videoSearch) videoSearch.oninput = () => { practiceVideoSearch = videoSearch.value; const pos = videoSearch.selectionStart; renderCurrentView(); const next = main.querySelector('#practice-video-search'); if (next) { next.focus(); next.setSelectionRange(pos,pos); } };
+      main.querySelectorAll('[data-toggle-video-favorite]').forEach(btn => btn.onclick = () => { const v=db.magicPassesVideos.find(x=>x.id===btn.dataset.toggleVideoFavorite); if(v){v.favorite=!v.favorite;saveDB();renderCurrentView();} });
+      main.querySelectorAll('[data-toggle-video-seen]').forEach(btn => btn.onclick = () => { const v=db.magicPassesVideos.find(x=>x.id===btn.dataset.toggleVideoSeen); if(v){v.watched=!v.watched;v.watchedAt=v.watched?getTodayISO():null;saveDB();renderCurrentView();} });
       const addVidBtn = main.querySelector('#btn-add-video-shortcut');
       if (addVidBtn) addVidBtn.onclick = () => openSettingsModal('videos');
       main.querySelectorAll('[data-edit-video-cms]').forEach(btn => {
@@ -4380,13 +4757,15 @@
       // Manual
       main.querySelectorAll('[data-manual-tab]').forEach(btn => { btn.onclick = () => { manualTab = btn.dataset.manualTab; renderCurrentView(); }; });
       main.querySelectorAll('[data-open-chapter]').forEach(btn => { btn.onclick = () => openChapterModal(btn.dataset.openChapter); });
+      const moduleSearch=main.querySelector('#camino-module-search'); if(moduleSearch) moduleSearch.oninput=()=>{manualSearch=moduleSearch.value;const pos=moduleSearch.selectionStart;renderCurrentView();const next=main.querySelector('#camino-module-search');if(next){next.focus();next.setSelectionRange(pos,pos);}};
+      main.querySelectorAll('[data-module-filter]').forEach(btn=>btn.onclick=()=>{manualModuleFilter=btn.dataset.moduleFilter;renderCurrentView();});
       const libSearch=main.querySelector('#camino-library-search'); if(libSearch) libSearch.oninput=()=>{manualSearch=libSearch.value;const pos=libSearch.selectionStart;renderCurrentView();const next=main.querySelector('#camino-library-search');if(next){next.focus();next.setSelectionRange(pos,pos);}};
       const glossSearch=main.querySelector('#camino-glossary-search'); if(glossSearch) glossSearch.oninput=()=>{manualSearch=glossSearch.value;const pos=glossSearch.selectionStart;renderCurrentView();const next=main.querySelector('#camino-glossary-search');if(next){next.focus();next.setSelectionRange(pos,pos);}};
       main.querySelectorAll('[data-library-filter]').forEach(btn=>btn.onclick=()=>{manualLibraryFilter=btn.dataset.libraryFilter;renderCurrentView();});
       main.querySelectorAll('[data-go-view]').forEach(btn=>btn.onclick=()=>setView(btn.dataset.goView));
       main.querySelectorAll('[data-save-activity]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.saveActivity;const ta=main.querySelector(`[data-activity-response="${id}"]`);db.learningExerciseLog=db.learningExerciseLog||{};db.learningExerciseLog[id]=ta?.value||'';saveDB();showToast('Respuesta de actividad guardada.','success');});
       const readForm=(form)=>Object.fromEntries(new FormData(form).entries());
-      const caminoGenBtn=main.querySelector('#camino-generate-image');if(caminoGenBtn)caminoGenBtn.onclick=async()=>{const f=main.querySelector('#camino-editor-module');const title=f?.elements.title.value.trim()||'Concepto de aprendizaje onírico';const prompt=(main.querySelector('#camino-image-prompt')?.value.trim()||`Diagrama conceptual de ${title}`).slice(0,900);const styled=`Ilustración educativa para la aplicación ONÍRICO, estética coherente con un atlas nocturno: fondo azul índigo profundo, tinta grabada fina, acuarela sutil, espirales orgánicas, geometría simbólica mesoamericana tratada con respeto, constelaciones discretas, acentos dorados cálidos, turquesa y violeta. Composición clara, jerarquía visual, sin texto legible ni letras inventadas. Tema: ${prompt}. Imagen útil para explicar un concepto, no solo decoración.`;const status=main.querySelector('#camino-image-status');caminoGenBtn.disabled=true;status.textContent='Generando imagen…';try{let result='';const key=(db.settings.imageApiKey||'').trim();if((db.settings.imageProvider||'pollinations')==='openai'){if(!key)throw new Error('Falta API Key. Selecciona Pollinations para probar generación gratuita.');const endpoint=(db.settings.imageApiEndpoint||'https://api.openai.com/v1/images/generations').trim();const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify({model:'dall-e-3',prompt:styled,n:1,size:'1024x1024',response_format:'b64_json'})});if(!res.ok)throw new Error(`HTTP ${res.status}`);const payload=await res.json();const b64=payload?.data?.[0]?.b64_json,url=payload?.data?.[0]?.url;if(b64)result=`data:image/png;base64,${b64}`;else if(url)result=url;else throw new Error('No llegó imagen.');}else{result=`https://image.pollinations.ai/prompt/${encodeURIComponent(styled)}?width=1024&height=768&nologo=true`;await new Promise((resolve,reject)=>{const probe=new Image();probe.onload=resolve;probe.onerror=()=>reject(new Error('El servicio alternativo no respondió. Configura una API key o sube una imagen.'));probe.src=result;});}f.elements.image.value=result;status.textContent='Imagen lista. Guarda el módulo para conservarla.';const prev=main.querySelector('#camino-image-preview');if(prev)prev.remove();const im=document.createElement('img');im.id='camino-image-preview';im.src=result;im.alt='Vista previa de imagen del módulo';im.className='w-full max-h-48 object-cover rounded-xl border border-white/10';status.after(im);}catch(err){status.textContent='No se pudo generar automáticamente: '+(err.message||'error');}finally{caminoGenBtn.disabled=false;};};
+      const caminoGenBtn=main.querySelector('#camino-generate-image');if(caminoGenBtn)caminoGenBtn.onclick=async()=>{const f=main.querySelector('#camino-editor-module');const title=f?.elements.title.value.trim()||'Concepto de aprendizaje onírico';const prompt=(main.querySelector('#camino-image-prompt')?.value.trim()||`Diagrama conceptual de ${title}`).slice(0,900);const styled=`Ilustración educativa para la aplicación ONÍRICO, estética coherente con un atlas nocturno: fondo azul índigo profundo, tinta grabada fina, acuarela sutil, espirales orgánicas, geometría simbólica mesoamericana tratada con respeto, constelaciones discretas, acentos dorados cálidos, turquesa y violeta. Composición clara, jerarquía visual, sin texto legible ni letras inventadas. Tema: ${prompt}. Imagen útil para explicar un concepto, no solo decoración.`;const status=main.querySelector('#camino-image-status');caminoGenBtn.disabled=true;status.textContent='Generando imagen…';try{let result='';const key=(db.settings.imageApiKey||'').trim();if((db.settings.imageProvider||'pollinations')==='openai'){if(!key){const res=await fetch('/.netlify/functions/image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:styled})});const payload=await res.json().catch(()=>({}));if(!res.ok)throw new Error(payload.error||`Servidor de imágenes HTTP ${res.status}`);if(!payload.image)throw new Error('El servidor no devolvió imagen.');result=payload.image;}else{const endpoint=(db.settings.imageApiEndpoint||'https://api.openai.com/v1/images/generations').trim();const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify({model:'dall-e-3',prompt:styled,n:1,size:'1024x1024',response_format:'b64_json'})});if(!res.ok)throw new Error(`HTTP ${res.status}`);const payload=await res.json();const b64=payload?.data?.[0]?.b64_json,url=payload?.data?.[0]?.url;if(b64)result=`data:image/png;base64,${b64}`;else if(url)result=url;else throw new Error('No llegó imagen.');}}else{result=`https://image.pollinations.ai/prompt/${encodeURIComponent(styled)}?width=1024&height=768&nologo=true`;await new Promise((resolve,reject)=>{const probe=new Image();probe.onload=resolve;probe.onerror=()=>reject(new Error('El servicio alternativo no respondió. Configura una API key o sube una imagen.'));probe.src=result;});}f.elements.image.value=result;status.textContent='Imagen lista. Guarda el módulo para conservarla.';const prev=main.querySelector('#camino-image-preview');if(prev)prev.remove();const im=document.createElement('img');im.id='camino-image-preview';im.src=result;im.alt='Vista previa de imagen del módulo';im.className='w-full max-h-48 object-cover rounded-xl border border-white/10';status.after(im);}catch(err){status.textContent='No se pudo generar automáticamente: '+(err.message||'error');}finally{caminoGenBtn.disabled=false;};};
       const moduleForm=main.querySelector('#camino-editor-module'); if(moduleForm){moduleForm.onsubmit=async e=>{e.preventDefault();const d=readForm(moduleForm);let id=d.id.trim()||`custom-module-${Date.now()}`;let quiz=[];try{quiz=d.quiz.trim()?JSON.parse(d.quiz):[];if(!Array.isArray(quiz))throw Error();}catch(_){showToast('El quiz debe ser un arreglo JSON válido.','error');return;}const existing=db.manualChapters.find(x=>x.id===id)||{};let image=d.image.trim()||existing.image||'';const file=main.querySelector('#camino-module-image')?.files?.[0];if(file){image=await caminoCompressImage(file);if(!image)return;}const item={...existing,id,order:existing.order||db.manualChapters.length+1,tag:d.tag,title:d.title,source:d.source,summary:d.summary,content:d.content,objectives:d.objectives,keyConcepts:d.keyConcepts,expanded:d.expanded,exercise:d.exercise,image,quiz};const ix=db.manualChapters.findIndex(x=>x.id===id);if(ix>=0)db.manualChapters[ix]=item;else db.manualChapters.push(item);saveDB();showToast('Módulo guardado.','success');manualTab='editor';renderCurrentView();};}
       main.querySelectorAll('[data-load-module-edit]').forEach(btn=>btn.onclick=()=>{const raw=db.manualChapters.find(x=>x.id===btn.dataset.loadModuleEdit);if(!raw)return;const ch={...(CAMINO_MODULE_EXPANSIONS[raw.id]||{}),...raw};manualTab='editor';renderCurrentView();const f=main.querySelector('#camino-editor-module');if(!f)return;Object.entries({...ch,quiz:JSON.stringify(ch.quiz||[],null,2)}).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v??'';});f.scrollIntoView({behavior:'smooth',block:'center'});});
       const glossaryForm=main.querySelector('#camino-editor-glossary');if(glossaryForm)glossaryForm.onsubmit=e=>{e.preventDefault();const d=readForm(glossaryForm);let views=[];try{views=JSON.parse(d.views||'[]');if(!Array.isArray(views))throw Error();}catch(_){showToast('Las perspectivas deben ser un arreglo JSON válido.','error');return;}const item={id:d.id.trim()||`custom-term-${Date.now()}`,term:d.term,area:d.area,main:d.main,views};if(CAMINO_GLOSSARY_RICH.some(x=>x.id===item.id)){db.caminoOverrides=db.caminoOverrides||{glossary:{},sources:{},activities:{}};db.caminoOverrides.glossary[item.id]=item;}else{db.caminoCustomGlossary=db.caminoCustomGlossary||[];const ix=db.caminoCustomGlossary.findIndex(x=>x.id===item.id);if(ix>=0)db.caminoCustomGlossary[ix]=item;else db.caminoCustomGlossary.push(item);}saveDB();showToast('Concepto agregado al glosario.','success');renderCurrentView();};
@@ -4435,6 +4814,19 @@
         } else answer.textContent = localSymbolExploration(query);
       };
 
+      // Brújula: filtro del mazo sin alterar el diseño ni el sprite de Rem
+      const archetypeSearchInput = main.querySelector('#archetype-search');
+      if (archetypeSearchInput) archetypeSearchInput.oninput = () => {
+        archetypeSearch = archetypeSearchInput.value;
+        const pos = archetypeSearchInput.selectionStart;
+        renderCurrentView();
+        const next = main.querySelector('#archetype-search');
+        if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+      };
+      main.querySelectorAll('[data-archetype-filter]').forEach(btn => {
+        btn.onclick = () => { archetypeLinkFilter = btn.dataset.archetypeFilter; renderCurrentView(); };
+      });
+
       // Archetypes
       main.querySelectorAll('[data-toggle-flip]').forEach(el => {
         el.onclick = (e) => {
@@ -4465,6 +4857,15 @@
     applyBrandLogo();
     setView('home');
     if (hasSeedUpdates) saveDB();
+
+    // Registro PWA: el SW solo cachea el shell propio; excluye APIs, claves y datos privados.
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(error => {
+          console.warn('No fue posible registrar el Service Worker de ONÍRICO:', error);
+        });
+      }, { once: true });
+    }
     if (db.settings.remEnabled && !db.settings.onboardingDone) {
       openOnboardingModal();
     }
