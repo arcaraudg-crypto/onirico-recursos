@@ -93,3 +93,27 @@ Las claves antiguas guardadas en el navegador siguen siendo compatibles con la r
 La generación de imágenes todavía utiliza el mecanismo cliente anterior; su migración a una función de servidor queda pendiente.
 
 La función de Rem incluye validación básica del origen y un límite temporal en memoria por instancia. Ese límite es de mejor esfuerzo y no sustituye un rate limit persistente de Edge/WAF; debe reforzarse antes de escalar el uso público.
+
+## Entrega adicional · Rem, Umbral y Práctica
+
+Implementado en la rama de desarrollo:
+
+- Recorrido de Rem ampliado de 3 a 7 pasos, con contenido por sección.
+- Preferencia de ocultar globos contextuales de Rem persistida en la base local.
+- Etiqueta del chat distingue clave local de la ruta por servidor/modo local; no afirma que exista conexión hasta que el proveedor responda.
+- Visor modal independiente de imágenes del diario; no abre ni modifica el editor.
+- Registro `recapLog` independiente para sesiones completadas del temporizador.
+- Racha de recapitulación calculada aparte de la racha de hábitos de Intento.
+- Señal de barrido actualizada a onda sinusoidal, tono descendente y envolvente de menor intensidad; volumen y activación persistidos en Ajustes locales.
+
+### Validación automatizada ejecutada
+
+GitHub Actions ejecutó correctamente `node --check` sobre las funciones JavaScript de Netlify. Esto valida la sintaxis de la función de Rem, pero no ejecuta ni valida el JavaScript embebido de `index.html`, ni sustituye pruebas de interfaz en navegador.
+
+### Pendiente de validación funcional
+
+- Probar el visor con imágenes reales, imágenes grandes y navegación táctil.
+- Probar los siete pasos del onboarding y las preferencias de Rem en móvil/escritorio.
+- Completar sesiones de prueba para verificar que recapitulación solo registre sesiones terminadas y que la racha sea independiente.
+- Probar volumen, tono y compatibilidad de Web Audio en Safari/iOS y Chrome/Android.
+- Confirmar el Deploy Preview de Netlify; el repositorio todavía no reporta un estado de despliegue para el PR.
