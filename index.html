@@ -644,6 +644,7 @@
         onboardingDone: false,
         sweepPulseEnabled: true,
         sweepPulseVolume: 0.035,
+        remBubbleDismissed: {},
         geminiApiKey: '',
         chatProvider: 'gemini',
         openRouterApiKey: '',
@@ -949,6 +950,7 @@
     let db = loadDB();
     sweepPulseEnabled = db.settings.sweepPulseEnabled !== false;
     sweepPulseVolume = Math.max(0.005, Math.min(0.08, Number(db.settings.sweepPulseVolume ?? 0.035)));
+    remBubbleDismissed = { ...(db.settings.remBubbleDismissed || {}) };
     const EXTRA_ARCHETYPES = [
       {id:'jung-anima',name:'Ánima',symbol:'moon',description:'Imagen interior de lo femenino en la psicología junguiana clásica; una hipótesis simbólica para explorar vínculos, proyecciones y sensibilidad.',questions:['¿Qué cualidad de esta figura me atrae o desconcierta?','¿Qué proyección podría estar colocando en ella?','¿Cómo dialoga esta imagen con mi experiencia actual?']},
       {id:'jung-animus',name:'Ánimus',symbol:'sun',description:'Imagen interior de lo masculino en la formulación clásica de Jung; puede explorarse como voz, criterio, impulso o autoridad interior.',questions:['¿Qué tono tenía su voz o presencia?','¿Representaba apoyo, exigencia o conflicto?','¿Qué parte de mí podría estar expresándose en esa figura?']},
@@ -1286,7 +1288,11 @@
         bubble.classList.add('tail-right');
       }
 
-      if (forceShowBubble) remBubbleDismissed[currentView] = false;
+      if (forceShowBubble) {
+        remBubbleDismissed[currentView] = false;
+        db.settings.remBubbleDismissed = { ...remBubbleDismissed };
+        saveDB();
+      }
       const showBubble = !remBubbleDismissed[currentView] && db.settings.onboardingDone;
       bubble.classList.toggle('hidden', !showBubble);
 
@@ -1435,6 +1441,8 @@
       document.getElementById('btn-rem-bubble-close').onclick = (e) => {
         e.stopPropagation();
         remBubbleDismissed[currentView] = true;
+        db.settings.remBubbleDismissed = { ...remBubbleDismissed };
+        saveDB();
         updateFloatingRem();
       };
       document.getElementById('btn-rem-bubble-next').onclick = (e) => {
@@ -1607,9 +1615,9 @@
                 </div>
                 <div>
                   <h2 class="text-sm font-semibold text-ink-100 leading-tight">Conversar con Rem</h2>
-                  <p class="text-[11px] ${hasKey ? 'text-teal-300' : 'text-amberwarm-300/90'} flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full ${hasKey ? 'bg-teal-300' : 'bg-amberwarm-400'}"></span>
-                    ${hasKey ? 'Gemini Flash conectado' : 'Modo offline inteligente'}
+                  <p class="text-[11px] text-amberwarm-300/90 flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amberwarm-400"></span>
+                    ${hasKey ? (db.settings.chatProvider === 'openrouter' ? 'OpenRouter · clave local' : 'Gemini · clave local') : 'IA vía servidor o modo local'}
                   </p>
                 </div>
               </div>
@@ -1744,7 +1752,7 @@
       const steps = [
         { pose: 'rem-pose-home', title: 'Soy Rem, tu guía', body: 'Te acompaño en ONÍRICO. Puedes tocarme para conversar o arrastrarme a un lugar cómodo de la pantalla.', badge: 'Paso 1 de 7' },
         { pose: 'rem-pose-umbral', title: 'Umbral: recuerda antes de moverte', body: 'Al despertar, permanece unos instantes en calma. Recupera imágenes, sensaciones y emociones antes de incorporarte. Dicta o escribe el sueño y guárdalo en tu diario.', badge: 'Paso 2 de 7' },
-        { pose: 'rem-pose-intent', title: 'Intento: cultiva la atención', body: 'Registra hábitos y prácticas cotidianas. La constancia importa más que completar todo; adapta los ejercicios a tu ritmo.', badge: 'Paso 3 de 7' },
+        { pose: 'rem-pose-home', title: 'Intento: cultiva la atención', body: 'Registra hábitos y prácticas cotidianas. La constancia importa más que completar todo; adapta los ejercicios a tu ritmo.', badge: 'Paso 3 de 7' },
         { pose: 'rem-pose-practice', title: 'Práctica: recapitulación y silencio', body: 'Usa el temporizador, el cuenco y la respiración de barrido como apoyos. Puedes ajustar la señal sonora y detener la sesión cuando lo necesites.', badge: 'Paso 4 de 7' },
         { pose: 'rem-pose-manual', title: 'Camino: aprende y contrasta', body: 'Explora capítulos, glosario, fuentes y ejercicios. Distingue las fuentes documentadas de las síntesis y propuestas prácticas.', badge: 'Paso 5 de 7' },
         { pose: 'rem-pose-archetypes', title: 'Brújula: explora símbolos', body: 'Las cartas y arquetipos son invitaciones a reflexionar, no diagnósticos ni significados universales o predeterminados.', badge: 'Paso 6 de 7' },
