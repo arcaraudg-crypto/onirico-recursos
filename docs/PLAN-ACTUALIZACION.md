@@ -117,3 +117,14 @@ GitHub Actions ejecutó correctamente `node --check` sobre las funciones JavaScr
 - Completar sesiones de prueba para verificar que recapitulación solo registre sesiones terminadas y que la racha sea independiente.
 - Probar volumen, tono y compatibilidad de Web Audio en Safari/iOS y Chrome/Android.
 - Confirmar el Deploy Preview de Netlify; el repositorio todavía no reporta un estado de despliegue para el PR.
+
+## Entrega adicional · Camino
+
+- La ruta de módulos incorpora búsqueda por título, tema, etiqueta y fuente.
+- Se añadieron filtros para consultar todos los módulos, los pendientes o los ya explorados.
+- Se muestra una sugerencia directa del siguiente módulo pendiente.
+- El porcentaje de avance cuenta únicamente módulos que siguen presentes en la ruta.
+- «Mi aprendizaje» muestra porcentaje de recorrido, módulos explorados, evaluaciones, notas y promedio de respuestas correctas.
+- La marca de módulo explorado sigue siendo una decisión explícita; completar una evaluación no marca automáticamente la lección como terminada.
+- No se modificaron recursos gráficos, poses, textos ni el sprite de Rem durante esta fase.
+
