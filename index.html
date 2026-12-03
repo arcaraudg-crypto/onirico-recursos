@@ -2775,6 +2775,7 @@
     function renderPracticeView() {
       const categories = ['Todas', 'Introducción y fundamentos', 'Audiolibro', 'Series guiadas', 'Sesiones individuales', 'Otras prácticas'];
       const videos = db.magicPassesVideos.filter(v => {
+        if (!v.url) return false;
         const category = getPracticeVideoCategory(v);
         const stateMatch = practiceVideoFilter === 'Todas' || (practiceVideoFilter === 'Favoritos' && v.favorite) || (practiceVideoFilter === 'Vistos' && v.watched) || category === practiceVideoFilter;
         return stateMatch && normalizeText([v.title,v.notes,category].join(' ')).includes(normalizeText(practiceVideoSearch));
