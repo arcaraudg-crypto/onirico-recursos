@@ -1036,6 +1036,8 @@
     let manualLibraryFilter = 'Todos';
     let manualModuleFilter = 'Todos';
     let archetypesTab = 'deck';
+    let archetypeSearch = '';
+    let archetypeLinkFilter = 'Todas';
     let bowlTone = 'warm';
     let sweepPulseEnabled = true;
     let sweepPulseVolume = 0.035;
@@ -3140,9 +3142,16 @@
             </div>
             <span class="text-[11px] px-3 py-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/35 text-fuchsia-200">${db.archetypes.length} cartas</span>
           </div>
-
+          <section class="rounded-2xl glass-magic p-3 space-y-2.5">
+            <input id="archetype-search" type="search" value="${escapeHtml(archetypeSearch)}" placeholder="Buscar arquetipo, rasgo o pregunta…" class="w-full px-3 py-2.5 rounded-xl bg-night-950/70 border border-white/10 text-xs text-ink-100">
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+              ${['Todas','Con sueños','Sin sueños'].map(f=>`<button type="button" data-archetype-filter="${f}" class="px-3 py-1.5 rounded-full text-[10px] whitespace-nowrap border ${archetypeLinkFilter===f?'bg-amberwarm-500/20 border-amberwarm-400/40 text-amberwarm-200':'bg-white/[.04] border-white/10 text-ink-400'}">${f}</button>`).join('')}
+            </div>
+            <p class="text-[9px] text-ink-500">${db.archetypes.filter(a=>{const linked=db.dreams.some(d=>(d.archetypeIds||[]).includes(a.id));return (archetypeLinkFilter==='Todas'||(archetypeLinkFilter==='Con sueños'&&linked)||(archetypeLinkFilter==='Sin sueños'&&!linked))&&normalizeText([a.name,a.description,(a.questions||[]).join(' ')].join(' ')).includes(normalizeText(archetypeSearch));}).length} cartas coinciden</p>
+          </section>
           <div class="grid grid-cols-2 gap-3.5">
-            ${db.archetypes.map((a, index) => {
+            ${db.archetypes.filter(a=>{const linked=db.dreams.some(d=>(d.archetypeIds||[]).includes(a.id));return (archetypeLinkFilter==='Todas'||(archetypeLinkFilter==='Con sueños'&&linked)||(archetypeLinkFilter==='Sin sueños'&&!linked))&&normalizeText([a.name,a.description,(a.questions||[]).join(' ')].join(' ')).includes(normalizeText(archetypeSearch));}).map(a => {
+              const index = db.archetypes.findIndex(x => x.id === a.id);
               const linkedCount = db.dreams.filter(d => (d.archetypeIds || []).includes(a.id)).length;
               const art = renderArchetypeArtwork(a);
               const isFlipped = flippedArchetypes.has(a.id);
@@ -4594,6 +4603,19 @@
           } catch(e) { answer.textContent = localSymbolExploration(query); }
         } else answer.textContent = localSymbolExploration(query);
       };
+
+      // Brújula: filtro del mazo sin alterar el diseño ni el sprite de Rem
+      const archetypeSearchInput = main.querySelector('#archetype-search');
+      if (archetypeSearchInput) archetypeSearchInput.oninput = () => {
+        archetypeSearch = archetypeSearchInput.value;
+        const pos = archetypeSearchInput.selectionStart;
+        renderCurrentView();
+        const next = main.querySelector('#archetype-search');
+        if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+      };
+      main.querySelectorAll('[data-archetype-filter]').forEach(btn => {
+        btn.onclick = () => { archetypeLinkFilter = btn.dataset.archetypeFilter; renderCurrentView(); };
+      });
 
       // Archetypes
       main.querySelectorAll('[data-toggle-flip]').forEach(el => {
