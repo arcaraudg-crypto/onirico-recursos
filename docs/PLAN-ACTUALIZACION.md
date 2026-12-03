@@ -78,3 +78,16 @@
 ## Limitaciones de validación
 
 La modificación del repositorio no equivale a probar Safari/iOS, Chrome/Android, micrófono, audio ni las cuotas de servicios externos. Esas pruebas se reportarán como pendientes hasta ejecutarlas en un entorno real.
+
+## Configuración de IA en Netlify
+
+La función `netlify/functions/rem.js` permite que Rem use claves guardadas en el servidor. En Netlify → Site configuration → Environment variables, configura una o ambas:
+
+- `GEMINI_API_KEY`: clave de Google AI Studio.
+- `OPENROUTER_API_KEY`: clave de OpenRouter.
+
+Después de agregar o cambiar variables, vuelve a desplegar el sitio para que las funciones reciban la configuración. En ONÍRICO selecciona el proveedor correspondiente en Ajustes. Si no hay clave local, Rem intentará el endpoint seguro `/.netlify/functions/rem`.
+
+Las claves antiguas guardadas en el navegador siguen siendo compatibles con la ruta directa, pero no son recomendables para una aplicación pública. Una vez que el proxy esté configurado y verificado, elimina las claves locales desde Ajustes y revoca las que hayan podido quedar expuestas en repositorios o respaldos compartidos.
+
+La generación de imágenes todavía utiliza el mecanismo cliente anterior; su migración a una función de servidor queda pendiente.
