@@ -128,3 +128,10 @@ GitHub Actions ejecutó correctamente `node --check` sobre las funciones JavaScr
 - La marca de módulo explorado sigue siendo una decisión explícita; completar una evaluación no marca automáticamente la lección como terminada.
 - No se modificaron recursos gráficos, poses, textos ni el sprite de Rem durante esta fase.
 
+## Entrega adicional · Brújula
+
+- El mazo de arquetipos incorpora búsqueda por nombre, descripción y preguntas de reflexión.
+- Se añadieron filtros para mostrar todas las cartas, las que ya están vinculadas a sueños o las que todavía no tienen vínculos.
+- Se conserva el volteo de cartas, sus ilustraciones vectoriales y las preguntas de Rem; no se altera su personaje ni su sprite original.
+- Los filtros consultan los vínculos existentes en el diario, sin crear asociaciones automáticas ni modificar los registros.
+
