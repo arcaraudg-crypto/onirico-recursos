@@ -1,3 +1,9 @@
+// Limitación defensiva por instancia caliente. Para producción de alto tráfico,
+ // complementar con rate limiting persistente en Edge/WAF.
+const requestWindow = new Map();
+const WINDOW_MS = 10 * 60 * 1000;
+const MAX_REQUESTS = 30;
+
 const json = (statusCode, payload) => ({
   statusCode,
   headers: {
@@ -13,6 +19,22 @@ exports.handler = async (event) => {
     return { statusCode: 204, headers: { "Allow": "POST, OPTIONS" }, body: "" };
   }
   if (event.httpMethod !== "POST") return json(405, { error: "Método no permitido." });
+
+  const origin = event.headers?.origin || event.headers?.Origin;
+  const host = event.headers?.host || event.headers?.Host;
+  if (origin && host) {
+    try { if (new URL(origin).host !== host) return json(403, { error: "Origen no permitido." }); }
+    catch { return json(403, { error: "Origen no válido." }); }
+  }
+  const clientIp = event.headers?.["x-nf-client-connection-ip"] || event.headers?.["client-ip"] || "unknown";
+  const now = Date.now();
+  const recent = (requestWindow.get(clientIp) || []).filter(time => now - time < WINDOW_MS);
+  if (recent.length >= MAX_REQUESTS) return json(429, { error: "Límite temporal alcanzado. Intenta más tarde." });
+  recent.push(now);
+  requestWindow.set(clientIp, recent);
+  if (requestWindow.size > 1000) {
+    for (const [ip, times] of requestWindow) if (!times.some(time => now - time < WINDOW_MS)) requestWindow.delete(ip);
+  }
 
   let input;
   try { input = JSON.parse(event.body || "{}"); }
