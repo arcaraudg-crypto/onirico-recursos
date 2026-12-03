@@ -2,7 +2,7 @@
 <html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07080f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -14,29 +14,10 @@
   <!-- Identidad oficial ONÍRICO: imagotipo jaguar/luna dorada -->
   <link rel="icon" type="image/png" href="/icono-rem.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icono-rem.png" />
-  <link id="onirico-manifest" rel="manifest" />
+  <link rel="manifest" href="/manifest.webmanifest" />
 
   <script>
-    (() => {
-      const manifest = {
-        name: "ONÍRICO",
-        short_name: "ONÍRICO",
-        description: "Diario de sueños, intento, práctica y brújula simbólica.",
-        start_url: "/",
-        display: "standalone",
-        background_color: "#07080f",
-        theme_color: "#07080f",
-        icons: [
-          { src: "/icono-rem.png", sizes: "180x180", type: "image/png" },
-          { src: "/icono-rem.png", sizes: "512x512", type: "image/png" }
-        ]
-      };
-      try {
-        const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-        const link = document.getElementById("onirico-manifest");
-        if (link) link.href = URL.createObjectURL(blob);
-      } catch (error) { console.warn("No fue posible crear el manifest de ONÍRICO.", error); }
-    })();
+    // El manifest físico se sirve desde /manifest.webmanifest para mejorar compatibilidad PWA.
   </script>
 
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -1085,6 +1066,10 @@
 
     function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
 
+    // Si la base local está dañada, se bloquean escrituras automáticas para no sobrescribirla.
+    let storageRecoveryRequired = false;
+    let storageBackupCreatedToday = false;
+
     function loadDB() {
       try {
         let raw = localStorage.getItem(STORAGE_KEY);
@@ -1104,13 +1089,29 @@
           archetypes: Array.isArray(parsed.archetypes) ? parsed.archetypes : deepClone(DEFAULT_DB.archetypes)
         };
       } catch (e) {
-        try { const damaged = localStorage.getItem(STORAGE_KEY); if (damaged) localStorage.setItem(`${STORAGE_KEY}.recovery`, damaged); } catch (_) {}
+        storageRecoveryRequired = true;
+        try {
+          const damaged = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (damaged) localStorage.setItem(`${STORAGE_KEY}.recovery`, damaged);
+        } catch (_) {}
+        console.error('ONÍRICO: la base local no pudo leerse. Se bloquean escrituras para proteger los datos.', e);
         return deepClone(DEFAULT_DB);
       }
     }
 
     function saveDB() {
+      if (storageRecoveryRequired) {
+        showToast('Guardado bloqueado: se detectó una base local dañada. Exporta o recupera el archivo .recovery antes de continuar.', 'error');
+        return;
+      }
       try {
+        const today = getTodayISO();
+        const backupKey = `${STORAGE_KEY}.backup.${today}`;
+        const previous = localStorage.getItem(STORAGE_KEY);
+        if (previous && !localStorage.getItem(backupKey)) {
+          // Si no cabe el respaldo, no se sobrescribe la última versión recuperable.
+          localStorage.setItem(backupKey, previous);
+        }
         const serialized = JSON.stringify(db);
         localStorage.setItem(STORAGE_KEY, serialized);
       } catch (e) {
@@ -4465,6 +4466,15 @@
     applyBrandLogo();
     setView('home');
     if (hasSeedUpdates) saveDB();
+
+    // Registro PWA: el SW solo cachea el shell propio; excluye APIs, claves y datos privados.
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(error => {
+          console.warn('No fue posible registrar el Service Worker de ONÍRICO:', error);
+        });
+      }, { once: true });
+    }
     if (db.settings.remEnabled && !db.settings.onboardingDone) {
       openOnboardingModal();
     }
