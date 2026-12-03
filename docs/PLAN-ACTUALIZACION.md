@@ -172,3 +172,12 @@ GitHub Actions ejecutó correctamente `node --check` sobre las funciones JavaScr
 - Las dos nuevas URL de playlists mencionadas en el último mensaje no llegaron visibles en el texto recibido; quedan pendientes de incorporación.
 - No se consideran verificados el idioma, los subtítulos, los títulos ni la disponibilidad de los enlaces anteriores que no se pudieron inspeccionar. No se añadieron metadatos inventados.
 - Esta fase simplifica la navegación de la videoteca; no equivale a una auditoría visual completa de las seis secciones ni a pruebas de navegador.
+
+## Incorporación de recursos audiovisuales compartidos
+
+- Se incorporan 14 enlaces individuales en «Audiolibro», bajo la colección aportada «Pases Mágicos de Carlos Castaneda».
+- Se incorporan 6 videos únicos en «Series guiadas», bajo la colección aportada «Series cortas de Pases Mágicos en español». El enlace repetido `t0zj2O-nDm4` se deduplica para evitar una tarjeta duplicada.
+- Los recursos se agregan mediante una migración no destructiva al cargar la base local: conserva registros, favoritos y estado visto preexistentes, y evita volver a insertar enlaces ya registrados.
+- Los títulos individuales y duraciones no se inventan: las tarjetas usan numeración provisional y conservan los enlaces aportados. La disponibilidad, títulos oficiales, idioma y subtítulos requieren verificación de YouTube antes de completar metadatos editoriales.
+- El formulario de administración de videos usa las cinco categorías nuevas.
+- Se mantiene el cambio de selector desplegable, búsqueda, favoritos, vistos y miniaturas automáticas de YouTube.
