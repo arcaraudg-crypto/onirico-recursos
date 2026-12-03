@@ -161,3 +161,14 @@ GitHub Actions ejecutó correctamente `node --check` sobre las funciones JavaScr
 
 - La instalación del Service Worker ya no falla por completo cuando falta un recurso opcional del shell; cada archivo se intenta almacenar por separado y los fallos se registran sin cancelar el resto de la instalación.
 - La estrategia sigue siendo conservadora: no intercepta APIs ni recursos externos, y la experiencia offline todavía requiere una prueba integral de caché y navegación.
+
+## Fase adicional · Simplificación de videoteca (diciembre 2026)
+
+- Se sustituyó la taxonomía anterior por las cinco categorías editoriales solicitadas: Introducción y fundamentos, Audiolibro, Series guiadas, Sesiones individuales y Otras prácticas.
+- Las entradas heredadas se muestran bajo una categoría compatible sin borrar sus registros.
+- Se cambió la navegación de categorías por un selector desplegable y accesos rápidos para Favoritos y Vistos.
+- Las tarjetas aprovechan miniaturas de YouTube cuando el enlace contiene un ID reconocible; las miniaturas cargan de forma diferida.
+- Se conserva la búsqueda, el marcado de favoritos y el registro de vistos.
+- Las dos nuevas URL de playlists mencionadas en el último mensaje no llegaron visibles en el texto recibido; quedan pendientes de incorporación.
+- No se consideran verificados el idioma, los subtítulos, los títulos ni la disponibilidad de los enlaces anteriores que no se pudieron inspeccionar. No se añadieron metadatos inventados.
+- Esta fase simplifica la navegación de la videoteca; no equivale a una auditoría visual completa de las seis secciones ni a pruebas de navegador.
