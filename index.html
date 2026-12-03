@@ -653,7 +653,8 @@
         imageProvider: 'pollinations',
         imageApiEndpoint: 'https://api.openai.com/v1/images/generations',
         logoData: '',
-        speechLang: 'es-MX'
+        speechLang: 'es-MX',
+        remVoiceEnabled: true
       },
       exploredChapters: ['m1'],
       learningNotes: {},
@@ -1660,8 +1661,8 @@
       if (window.lucide) lucide.createIcons();
       const scrollEl = modalRoot.querySelector('#rem-chat-scroll');
       scrollEl.scrollTop = scrollEl.scrollHeight;
-
-      modalRoot.querySelector('#modal-close-btn').onclick = closeModal;
+      scrollEl.addEventListener('click', event => { const btn = event.target.closest('[data-speak-rem]'); if (btn) speakRemText(btn.getAttribute('data-speak-rem')); });
+      modalRoot.querySelector('#modal-close-btn').onclick = () => { stopRemVoice(); closeModal(); };
       const apiShortcut = modalRoot.querySelector('#chat-open-api');
       if (apiShortcut) apiShortcut.onclick = () => openSettingsModal('api');
 
@@ -1729,6 +1730,20 @@
       });
     }
 
+    function speakRemText(text) {
+      if (!db.settings.remVoiceEnabled) return showToast('Activa la voz de Rem desde Ajustes.', 'info');
+      if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return showToast('Este navegador no ofrece narración de voz.', 'error');
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(String(text || '').slice(0, 5000));
+      utterance.lang = db.settings.speechLang || 'es-MX'; utterance.rate = 0.96; utterance.pitch = 1.04;
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = voices.find(v => v.lang?.toLowerCase() === utterance.lang.toLowerCase()) || voices.find(v => v.lang?.toLowerCase().startsWith('es'));
+      if (preferred) utterance.voice = preferred;
+      utterance.onerror = () => showToast('No fue posible reproducir la voz en este dispositivo.', 'error');
+      window.speechSynthesis.speak(utterance);
+    }
+    function stopRemVoice() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+
     function renderChatBubble(m) {
       if (m.role === 'user') {
         return `
@@ -1740,7 +1755,7 @@
       return `
         <div class="flex items-end gap-2">
           <div class="w-7 h-7 rounded-full rem-sprite rem-pose-chat border border-amberwarm-400/50 flex-shrink-0"></div>
-          <div class="max-w-[84%] px-4 py-2.5 rounded-3xl rounded-bl-md glass-magic text-xs text-ink-100 leading-relaxed whitespace-pre-line">${escapeHtml(m.text)}</div>
+          <div class="max-w-[84%] min-w-0"><div class="px-4 py-2.5 rounded-3xl rounded-bl-md glass-magic text-xs text-ink-100 leading-relaxed whitespace-pre-line">${escapeHtml(m.text)}</div>${db.settings.remVoiceEnabled ? `<button type="button" data-speak-rem="${escapeHtml(m.text)}" class="mt-1 ml-2 text-[10px] text-amberwarm-300 hover:text-amberwarm-200 inline-flex items-center gap-1" aria-label="Escuchar respuesta de Rem">▶ Escuchar a Rem</button>` : ''}</div>
         </div>
       `;
     }
@@ -3984,8 +3999,9 @@
             <p class="text-[10px] text-ink-400 mt-1">Sube el imagotipo en PNG, JPG o WebP. Se ajustará y guardará localmente para sustituir el archivo /icono-rem.png que no viene incluido en un HTML independiente.</p>
             <div id="cms-brand-logo-preview" class="mt-2 ${db.settings.logoData ? '' : 'hidden'}"><img src="${db.settings.logoData || ''}" alt="Vista previa del logotipo" class="w-16 h-16 rounded-xl object-contain bg-night-950 p-1 border border-white/10" /></div>
           </div>
+          <div class="rounded-2xl border border-teal-400/20 bg-teal-500/[.04] p-3 space-y-2"><div class="flex items-center justify-between gap-3"><div><label for="cms-rem-voice" class="block text-[11px] text-teal-200 font-medium">Narración de Rem</label><p class="text-[10px] text-ink-400 mt-1">Lee sus respuestas con la voz en español disponible en tu dispositivo.</p></div><input id="cms-rem-voice" type="checkbox" ${db.settings.remVoiceEnabled !== false ? 'checked' : ''} class="w-4 h-4 accent-teal-400"></div><button type="button" id="btn-test-rem-voice" class="px-3 py-2 rounded-full bg-teal-500/10 border border-teal-400/25 text-[10px] text-teal-200">Probar voz de Rem</button><p class="text-[9px] text-ink-500">La voz concreta depende de las voces instaladas en el navegador o sistema operativo. No cambia la apariencia ni el personaje de Rem.</p></div>
           <div>
-            <label class="block text-[11px] text-ink-300 mb-1">Idioma de dictado (Web Speech API)</label>
+            <label class="block text-[11px] text-ink-300 mb-1">Idioma de dictado y narración (Web Speech API)</label>
             <select id="cms-speech-lang" class="w-full px-3 py-2 rounded-xl bg-night-950/80 border border-white/12 text-xs text-ink-100">
               <option value="es-MX" ${db.settings.speechLang === 'es-MX' ? 'selected' : ''}>Español (México)</option>
               <option value="es-ES" ${db.settings.speechLang === 'es-ES' ? 'selected' : ''}>Español (España)</option>
@@ -4228,6 +4244,9 @@
           reader.readAsDataURL(file);
         };
 
+        const testRemVoice = body.querySelector('#btn-test-rem-voice');
+        if (testRemVoice) testRemVoice.onclick = () => { const enabled = body.querySelector('#cms-rem-voice').checked; if (!enabled) { showToast('Activa primero la narración de Rem.', 'info'); return; } db.settings.remVoiceEnabled = true; db.settings.speechLang = body.querySelector('#cms-speech-lang').value; speakRemText('Hola. Soy Rem. Puedo acompañarte leyendo mis respuestas en voz alta. La voz depende de tu dispositivo.'); };
+
         body.querySelector('#cms-api-form').onsubmit = (e) => {
           e.preventDefault();
           db.settings.geminiApiKey = body.querySelector('#cms-api-gemini-key').value.trim();
@@ -4238,6 +4257,7 @@
           db.settings.imageProvider = body.querySelector('#cms-image-provider').value;
           db.settings.imageApiEndpoint = body.querySelector('#cms-api-img-url').value.trim();
           db.settings.speechLang = body.querySelector('#cms-speech-lang').value;
+          db.settings.remVoiceEnabled = body.querySelector('#cms-rem-voice').checked;
           saveDB();
           showToast('Configuración guardada.', 'success');
         };
